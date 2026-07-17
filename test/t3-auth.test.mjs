@@ -12,7 +12,7 @@ test("T3 authorization stores the token without returning it", async () => {
   const localAppData = join(directory, "local");
   const installation = join(localAppData, "Programs", "t3code");
   const electron = join(installation, "T3 Code (Alpha).exe");
-  const serverEntry = join(installation, "resources", "app.asar", "apps", "server", "dist", "bin.mjs");
+  const archive = join(installation, "resources", "app.asar");
   const paths = resolveAgentctlPaths(join(directory, "agentctl"));
   const calls = [];
   const runner = {
@@ -22,9 +22,9 @@ test("T3 authorization stores the token without returning it", async () => {
     },
   };
   try {
-    await mkdir(dirname(serverEntry), { recursive: true });
+    await mkdir(dirname(archive), { recursive: true });
     await writeFile(electron, "", "utf8");
-    await writeFile(serverEntry, "", "utf8");
+    await writeFile(archive, "", "utf8");
     const result = await authorizeT3({
       config: defaultConfig({ USERPROFILE: join(directory, "user") }),
       paths,

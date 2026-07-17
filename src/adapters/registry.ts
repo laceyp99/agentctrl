@@ -32,7 +32,9 @@ export class AdapterRegistry {
       try {
         const sessions = await runWithTimeout(
           (signal) => adapter.listSessions({ ...baseContext, signal }),
-          baseContext.config.adapterTimeoutMs,
+          adapter.id === "t3"
+            ? baseContext.config.adapters.t3.timeoutMs
+            : baseContext.config.adapterTimeoutMs,
           adapter.id,
         );
         return { sessions, failure: null };

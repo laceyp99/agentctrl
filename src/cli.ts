@@ -1,0 +1,29 @@
+#!/usr/bin/env node
+import { createApplication } from "./app.js";
+import { jsonSuccess, type JsonFailure } from "./core/contract.js";
+import { toAgentctlError } from "./core/errors.js";
+import { parseCommandLine } from "./dispatcher.js";
+import { serveDispatcher } from "./server.js";
+
+async function main(): Promise<void> {
+  try {
+    const request = parseCommandLine(process.argv.slice(2));
+    const application = await createApplication(process.env);
+    if (request.command === "serve") {
+      await serveDispatcher(application.controller.dispatcher);
+      return;
+    }
+    const result = jsonSuccess(await application.controller.dispatcher.dispatch(request));
+    process.stdout.write(`${JSON.stringify(result, null, request.options.json ? 0 : 2)}\n`);
+  } catch (error) {
+    const normalized = toAgentctlError(error);
+    const result: JsonFailure = {
+      ok: false,
+      error: { code: normalized.code, message: normalized.message, details: normalized.details },
+    };
+    process.stderr.write(`${JSON.stringify(result)}\n`);
+    process.exitCode = normalized.exitCode;
+  }
+}
+
+await main();

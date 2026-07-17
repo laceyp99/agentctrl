@@ -20,7 +20,7 @@ export interface AgentctlConfig {
   readonly editor: { readonly command: string; readonly arguments: readonly string[] };
   readonly adapters: {
     readonly pi: { readonly enabled: boolean };
-    readonly t3: { readonly enabled: boolean; readonly runtimeFile: string };
+    readonly t3: { readonly enabled: boolean; readonly runtimeFile: string; readonly timeoutMs: number };
     readonly claude: { readonly enabled: boolean };
   };
 }
@@ -51,7 +51,11 @@ export function defaultConfig(environment: NodeJS.ProcessEnv = process.env): Age
     editor: { command: "code.cmd", arguments: ["--reuse-window"] },
     adapters: {
       pi: { enabled: true },
-      t3: { enabled: true, runtimeFile: join(profile, ".t3", "userdata", "server-runtime.json") },
+      t3: {
+        enabled: true,
+        runtimeFile: join(profile, ".t3", "userdata", "server-runtime.json"),
+        timeoutMs: 15_000,
+      },
       claude: { enabled: true },
     },
   };
@@ -98,6 +102,7 @@ function parseConfig(value: unknown, fallback: AgentctlConfig): AgentctlConfig {
         runtimeFile: typeof t3.runtimeFile === "string" && t3.runtimeFile.trim()
           ? resolve(t3.runtimeFile)
           : fallback.adapters.t3.runtimeFile,
+        timeoutMs: positiveInteger(t3.timeoutMs, fallback.adapters.t3.timeoutMs),
       },
       claude: {
         enabled: typeof claude.enabled === "boolean" ? claude.enabled : fallback.adapters.claude.enabled,

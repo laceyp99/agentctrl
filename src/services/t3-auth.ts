@@ -21,9 +21,10 @@ export async function authorizeT3(options: {
 }): Promise<T3AuthorizationResult> {
   const installation = join(options.localAppData, "Programs", "t3code");
   const electron = join(installation, "T3 Code (Alpha).exe");
-  const serverEntry = join(installation, "resources", "app.asar", "apps", "server", "dist", "bin.mjs");
+  const archive = join(installation, "resources", "app.asar");
+  const serverEntry = join(archive, "apps", "server", "dist", "bin.mjs");
   try {
-    await Promise.all([access(electron), access(serverEntry)]);
+    await Promise.all([access(electron), access(archive)]);
   } catch (error) {
     throw new AgentctlError("UNAVAILABLE", "The installed T3 authorization CLI was not found.", {
       installation,

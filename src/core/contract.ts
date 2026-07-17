@@ -13,6 +13,7 @@ export const PUBLIC_COMMANDS = [
   "unpin",
   "doctor",
   "authorize",
+  "install",
   "serve",
 ] as const;
 
