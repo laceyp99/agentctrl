@@ -1,0 +1,23 @@
+{
+  "name": "agentctl",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Stream Deck bridge for coding-agent harnesses",
+  "type": "module",
+  "bin": {
+    "agentctl": "./dist/cli.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "check": "npm run lint && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
+  }
+}

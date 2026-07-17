@@ -1,0 +1,25 @@
+export function session(overrides = {}) {
+  return {
+    id: "pi:one",
+    harness: "pi",
+    provider: "openai",
+    nativeId: "one",
+    title: "Session one",
+    repository: "repo",
+    worktreePath: null,
+    cwd: "C:\\repo",
+    repositoryRoot: "C:\\repo",
+    state: "running",
+    reason: null,
+    actionable: true,
+    reasoning: "medium",
+    startedAt: "2026-07-17T12:00:00.000Z",
+    updatedAt: "2026-07-17T12:05:00.000Z",
+    completedAt: null,
+    canOpen: true,
+    canOpenWorkspace: true,
+    confidence: "verified",
+    degradationReason: null,
+    ...overrides,
+  };
+}
