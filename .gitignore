@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+*.log
+*.tsbuildinfo
+.agentctl/
+streamdeck/plugin/node_modules/
+streamdeck/plugin/dist/
