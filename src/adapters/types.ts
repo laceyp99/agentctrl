@@ -39,6 +39,10 @@ export interface HarnessAdapter {
     session: NormalizedSession | null,
     context: AdapterContext,
   ): Promise<ReasoningResult>;
+  setExecutionMode?(
+    session: NormalizedSession | null,
+    context: AdapterContext,
+  ): Promise<AdapterActionResult>;
   doctor(context: AdapterContext): Promise<AdapterDoctorResult>;
 }
 

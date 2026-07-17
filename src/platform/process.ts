@@ -12,6 +12,7 @@ export interface CommandRunner {
   run(file: string, arguments_: readonly string[], options?: {
     readonly cwd?: string;
     readonly timeoutMs?: number;
+    readonly environment?: NodeJS.ProcessEnv;
   }): Promise<CommandOutput>;
   start(file: string, arguments_: readonly string[], options?: { readonly cwd?: string }): void;
 }
@@ -20,10 +21,12 @@ export class NodeCommandRunner implements CommandRunner {
   run(file: string, arguments_: readonly string[], options: {
     readonly cwd?: string;
     readonly timeoutMs?: number;
+    readonly environment?: NodeJS.ProcessEnv;
   } = {}): Promise<CommandOutput> {
     return new Promise((resolve, reject) => {
       const child = spawn(file, [...arguments_], {
         ...(options.cwd ? { cwd: options.cwd } : {}),
+        ...(options.environment ? { env: options.environment } : {}),
         shell: false,
         windowsHide: true,
         stdio: ["ignore", "pipe", "pipe"],

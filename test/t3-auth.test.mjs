@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test from "node:test";
+
+import { defaultConfig, resolveAgentctlPaths } from "../dist/config.js";
+import { authorizeT3 } from "../dist/services/t3-auth.js";
+
+test("T3 authorization stores the token without returning it", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "agentctl-t3-auth-"));
+  const localAppData = join(directory, "local");
+  const installation = join(localAppData, "Programs", "t3code");
+  const electron = join(installation, "T3 Code (Alpha).exe");
+  const serverEntry = join(installation, "resources", "app.asar", "apps", "server", "dist", "bin.mjs");
+  const paths = resolveAgentctlPaths(join(directory, "agentctl"));
+  const calls = [];
+  const runner = {
+    run: async (file, args, options) => {
+      calls.push({ file, args, environment: options.environment });
+      return { exitCode: 0, stdout: "x".repeat(64), stderr: "" };
+    },
+  };
+  try {
+    await mkdir(dirname(serverEntry), { recursive: true });
+    await writeFile(electron, "", "utf8");
+    await writeFile(serverEntry, "", "utf8");
+    const result = await authorizeT3({
+      config: defaultConfig({ USERPROFILE: join(directory, "user") }),
+      paths,
+      runner,
+      localAppData,
+      childEnvironment: {},
+    });
+    assert.equal("token" in result, false);
+    assert.equal(result.authorized, true);
+    assert.equal(calls[0].environment.ELECTRON_RUN_AS_NODE, "1");
+    assert.ok(calls[0].args.includes("--token-only"));
+    const secrets = JSON.parse(await readFile(paths.secretFile, "utf8"));
+    assert.equal(secrets.t3BearerToken, "x".repeat(64));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
