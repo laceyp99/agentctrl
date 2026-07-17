@@ -118,7 +118,12 @@ export class AgentController {
   }
 
   async #newSession(request: CommandRequest): Promise<AdapterActionResult> {
-    const harness = requiredHarness(request.arguments[0] ?? stringOption(request, "harness"));
+    const requestedHarness = request.arguments[0] ?? stringOption(request, "harness");
+    const state = await this.#stateStore.load();
+    const topSession = requestedHarness || state.focusedHarness
+      ? null
+      : (await this.#aggregator.refresh()).slots[0] ?? null;
+    const harness = requiredHarness(requestedHarness ?? state.focusedHarness ?? topSession?.harness);
     const adapter = this.#registry.get(harness);
     if (!adapter.newSession) throw new AgentctlError("UNSUPPORTED", `${harness} cannot start a new session.`);
     const result = await this.#runAdapter(adapter, (context) => adapter.newSession?.(context));
@@ -133,7 +138,22 @@ export class AgentController {
     if (!harness) throw new AgentctlError("NOT_FOUND", "No active harness was selected for reasoning control.");
     const adapter = this.#registry.get(harness);
     if (!adapter.setReasoning) throw new AgentctlError("UNSUPPORTED", `${harness} has no reasoning control.`);
-    const requested = reasoningRequest(request.arguments[0], target?.reasoning ?? null);
+    if (request.arguments[0]?.toLowerCase() === "get") {
+      const context = await this.#runAdapter(adapter, (adapterContext) => adapter.capabilities(adapterContext));
+      return {
+        requested: target?.reasoning ?? null,
+        display: target?.reasoning ? reasoningDisplay(target.reasoning) : "Unknown",
+        executionMode: "standard",
+        fastModeAllowed: false,
+        effective: target?.reasoning ?? null,
+        supported: context.supportedReasoningLevels,
+        verified: target?.confidence === "verified" && target.reasoning !== null,
+        outcome: target?.reasoning ? "applied" : "rejected",
+        message: target?.reasoning ? `${reasoningDisplay(target.reasoning)} reasoning is active.` : "Reasoning readback is unavailable.",
+      };
+    }
+    const value = request.arguments[0]?.toLowerCase() === "set" ? request.arguments[1] : request.arguments[0];
+    const requested = reasoningRequest(value, target?.reasoning ?? null);
     const result = await this.#runAdapter(adapter, (context) => adapter.setReasoning?.(requested, target, context));
     if (target) await this.#stateStore.recordSelection(target.id, target.harness);
     return result;
@@ -141,7 +161,15 @@ export class AgentController {
 
   async #executionMode(request: CommandRequest): Promise<AdapterActionResult> {
     const mode = request.arguments[0] ?? "standard";
-    if (mode.toLowerCase() !== "standard") {
+    if (mode.toLowerCase() === "get") {
+      return {
+        harness: optionalHarness(stringOption(request, "harness")) ?? "codex",
+        action: "execution-mode",
+        message: "OpenAI execution policy requires Standard; use enforce-standard for verified T3 readback.",
+        verified: false,
+      };
+    }
+    if (!["standard", "enforce-standard"].includes(mode.toLowerCase())) {
       throw new AgentctlError("INVALID_ARGUMENT", "Only Standard execution mode is allowed; Fast is disabled.", { mode });
     }
     const target = await this.#resolveTarget(request);
@@ -307,4 +335,8 @@ function reasoningRequest(value: string | undefined, current: ReasoningLevel | n
   }
   if (isReasoningLevel(normalized)) return normalized;
   throw new AgentctlError("INVALID_ARGUMENT", "Reasoning must be low, medium, high, xhigh, up, down, or press.");
+}
+
+function reasoningDisplay(level: ReasoningLevel): string {
+  return level === "xhigh" ? "XHigh" : `${level[0]?.toUpperCase() ?? ""}${level.slice(1)}`;
 }

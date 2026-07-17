@@ -66,6 +66,17 @@ test("slot presses become workspace context and dial presses always request Medi
 
     await controller.dispatcher.dispatch(parseCommandLine(["reasoning", "press", "--slot", "1"]));
     assert.deepEqual(calls.at(-1), ["reasoning", "medium", "pi:first"]);
+    await controller.dispatcher.dispatch(parseCommandLine(["reasoning", "set", "high", "--slot", "1"]));
+    assert.deepEqual(calls.at(-1), ["reasoning", "high", "pi:first"]);
+
+    await store.recordFocusedHarness("pi");
+    const started = [];
+    registry.get("pi").newSession = async () => {
+      started.push("pi");
+      return { harness: "pi", action: "new", message: "started", verified: false };
+    };
+    await controller.dispatcher.dispatch(parseCommandLine(["new"]));
+    assert.deepEqual(started, ["pi"]);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

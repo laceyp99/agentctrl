@@ -81,21 +81,45 @@ export interface T3Snapshot {
   readonly updatedAt: string;
 }
 
+export const T3_SNAPSHOT_CACHE_MS = 5_000;
+
 interface AgentctlSecrets {
   readonly schemaVersion?: 1;
   readonly t3BearerToken?: string;
 }
 
 export class T3Client {
+  #snapshotCache: { readonly value: T3Snapshot; readonly expiresAt: number } | null = null;
+  #snapshotInFlight: Promise<T3Snapshot> | null = null;
+  #snapshotGeneration = 0;
+
   async snapshot(context: AdapterContext): Promise<T3Snapshot> {
-    return this.#request<T3Snapshot>(context, "/api/orchestration/snapshot");
+    if (this.#snapshotCache && this.#snapshotCache.expiresAt > Date.now()) return this.#snapshotCache.value;
+    if (this.#snapshotInFlight) return this.#snapshotInFlight;
+    const generation = this.#snapshotGeneration;
+    const request = this.#request<T3Snapshot>(context, "/api/orchestration/snapshot").then((value) => {
+      if (generation === this.#snapshotGeneration) {
+        this.#snapshotCache = { value, expiresAt: Date.now() + T3_SNAPSHOT_CACHE_MS };
+      }
+      return value;
+    });
+    this.#snapshotInFlight = request;
+    try {
+      return await request;
+    } finally {
+      if (this.#snapshotInFlight === request) this.#snapshotInFlight = null;
+    }
   }
 
   async dispatch(command: Readonly<Record<string, unknown>>, context: AdapterContext): Promise<{ readonly sequence: number }> {
-    return this.#request(context, "/api/orchestration/dispatch", {
+    const result = await this.#request<{ readonly sequence: number }>(context, "/api/orchestration/dispatch", {
       method: "POST",
       body: JSON.stringify(command),
     });
+    this.#snapshotGeneration += 1;
+    this.#snapshotCache = null;
+    this.#snapshotInFlight = null;
+    return result;
   }
 
   async runtime(context: AdapterContext): Promise<T3RuntimeState> {

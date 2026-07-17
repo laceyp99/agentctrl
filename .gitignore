@@ -6,3 +6,5 @@ coverage/
 .agentctl/
 streamdeck/plugin/node_modules/
 streamdeck/plugin/dist/
+streamdeck/com.patrick.agentctl.sdPlugin/bin/
+*.streamDeckPlugin

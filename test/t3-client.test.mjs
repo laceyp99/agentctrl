@@ -16,9 +16,9 @@ test("T3 client uses a bearer session only against the published loopback runtim
   const seen = [];
   const snapshot = { snapshotSequence: 7, projects: [], threads: [], updatedAt: new Date().toISOString() };
   const server = createServer((request, response) => {
-    seen.push({ url: request.url, authorization: request.headers.authorization });
+    seen.push({ method: request.method, url: request.url, authorization: request.headers.authorization });
     response.setHeader("Content-Type", "application/json");
-    response.end(JSON.stringify(snapshot));
+    response.end(JSON.stringify(request.url === "/api/orchestration/dispatch" ? { sequence: 8 } : snapshot));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
@@ -33,14 +33,30 @@ test("T3 client uses a bearer session only against the published loopback runtim
       startedAt: new Date().toISOString(),
     }), "utf8");
     const client = new T3Client();
-    const result = await client.snapshot({
+    const context = {
       config: { ...defaultConfig(), adapters: { ...defaultConfig().adapters, t3: { enabled: true, runtimeFile } } },
       paths,
       logger: nullLogger,
       signal: new AbortController().signal,
-    });
-    assert.equal(result.snapshotSequence, 7);
-    assert.deepEqual(seen, [{ url: "/api/orchestration/snapshot", authorization: "Bearer test-secret" }]);
+    };
+    const [first, concurrent] = await Promise.all([client.snapshot(context), client.snapshot(context)]);
+    const cached = await client.snapshot(context);
+    assert.equal(first.snapshotSequence, 7);
+    assert.strictEqual(first, concurrent);
+    assert.strictEqual(first, cached);
+    assert.deepEqual(seen, [{
+      method: "GET",
+      url: "/api/orchestration/snapshot",
+      authorization: "Bearer test-secret",
+    }]);
+
+    await client.dispatch({ type: "test" }, context);
+    await client.snapshot(context);
+    assert.deepEqual(seen.map(({ method, url }) => ({ method, url })), [
+      { method: "GET", url: "/api/orchestration/snapshot" },
+      { method: "POST", url: "/api/orchestration/dispatch" },
+      { method: "GET", url: "/api/orchestration/snapshot" },
+    ]);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await rm(directory, { recursive: true, force: true });
