@@ -1,4 +1,5 @@
 import { createServer, type Socket } from "node:net";
+import { watchFile, unwatchFile } from "node:fs";
 
 import { jsonSuccess, type JsonFailure } from "./core/contract.js";
 import { toAgentctlError } from "./core/errors.js";
@@ -6,12 +7,30 @@ import { parseCommandLine, type CommandDispatcher } from "./dispatcher.js";
 
 export const AGENTCTL_PIPE = "\\\\.\\pipe\\agentctl";
 
-export function serveDispatcher(dispatcher: CommandDispatcher, pipeName = AGENTCTL_PIPE): Promise<never> {
+export function serveDispatcher(
+  dispatcher: CommandDispatcher,
+  pipeName = AGENTCTL_PIPE,
+  reloadFile: string | null = null,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     const server = createServer((socket) => handleSocket(socket, dispatcher));
-    server.once("error", reject);
+    let closing = false;
+    const close = () => {
+      if (closing) return;
+      closing = true;
+      if (reloadFile) unwatchFile(reloadFile);
+      server.close(() => resolve());
+    };
+    server.once("error", (error) => {
+      if (reloadFile) unwatchFile(reloadFile);
+      reject(error);
+    });
     server.listen(pipeName);
-    const close = () => server.close(() => resolve(undefined as never));
+    if (reloadFile) {
+      watchFile(reloadFile, { interval: 1_000 }, (current, previous) => {
+        if (current.mtimeMs !== previous.mtimeMs) close();
+      });
+    }
     process.once("SIGINT", close);
     process.once("SIGTERM", close);
   });

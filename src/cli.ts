@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { fileURLToPath } from "node:url";
+
 import { createApplication } from "./app.js";
 import { jsonSuccess, type JsonFailure } from "./core/contract.js";
 import { toAgentctlError } from "./core/errors.js";
@@ -10,7 +12,7 @@ async function main(): Promise<void> {
     const request = parseCommandLine(process.argv.slice(2));
     const application = await createApplication(process.env);
     if (request.command === "serve") {
-      await serveDispatcher(application.controller.dispatcher);
+      await serveDispatcher(application.controller.dispatcher, undefined, fileURLToPath(import.meta.url));
       return;
     }
     const result = jsonSuccess(await application.controller.dispatcher.dispatch(request));
