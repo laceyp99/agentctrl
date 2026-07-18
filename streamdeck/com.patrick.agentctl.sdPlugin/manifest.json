@@ -44,6 +44,13 @@
       "States": [{ "Image": "imgs/action", "ShowTitle": true, "Title": "Focus\nT3" }]
     },
     {
+      "Name": "Launch T3",
+      "UUID": "com.patrick.agentctl.launch-t3",
+      "Icon": "imgs/action",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "imgs/action", "ShowTitle": true, "Title": "Launch\nT3" }]
+    },
+    {
       "Name": "Focus Claude",
       "UUID": "com.patrick.agentctl.focus-claude",
       "Icon": "imgs/action",

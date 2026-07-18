@@ -1,8 +1,8 @@
 # Stream Deck plugin
 
-The plugin exposes four dynamic session actions, three harness-focus actions, New Session, Open
-Workspace, and one Reasoning encoder action. It calls the local `agentctl` named-pipe bridge and
-starts `agentctl.cmd serve` when the bridge is not already running.
+The plugin exposes four dynamic session actions, three harness-focus actions, a full T3 launcher,
+New Session, Open Workspace, and one Reasoning encoder action. It calls the local `agentctl`
+named-pipe bridge and starts `agentctl.cmd serve` when the bridge is not already running.
 
 Build and validate from the repository root:
 

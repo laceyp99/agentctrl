@@ -66,6 +66,51 @@ class SessionPoller {
 
 const poller = new SessionPoller();
 
+class ReasoningPoller {
+  readonly #subscribers = new Map<string, FeedbackTarget>();
+  #timer: NodeJS.Timeout | null = null;
+  #inFlight: Promise<void> | null = null;
+
+  subscribe(id: string, target: FeedbackTarget): void {
+    this.#subscribers.set(id, target);
+    if (!this.#timer) this.#timer = setInterval(() => void this.refresh(), 2_000);
+    void this.refresh();
+  }
+
+  unsubscribe(id: string): void {
+    this.#subscribers.delete(id);
+    if (this.#subscribers.size === 0 && this.#timer) {
+      clearInterval(this.#timer);
+      this.#timer = null;
+    }
+  }
+
+  refresh(): Promise<void> {
+    if (this.#inFlight) return this.#inFlight;
+    this.#inFlight = this.#update().finally(() => { this.#inFlight = null; });
+    return this.#inFlight;
+  }
+
+  async show(result: ReasoningResult): Promise<void> {
+    await Promise.all([...this.#subscribers.values()].map((target) => (
+      target.setFeedback({ title: "Reasoning", value: reasoningValue(result) })
+    )));
+  }
+
+  async #update(): Promise<void> {
+    try {
+      const result = await requestBridge<ReasoningResult>(["reasoning", "get"]);
+      await this.show(result);
+    } catch {
+      await Promise.all([...this.#subscribers.values()].map((target) => (
+        target.setFeedback({ title: "Reasoning", value: "Unknown" })
+      )));
+    }
+  }
+}
+
+const reasoningPoller = new ReasoningPoller();
+
 abstract class SessionSlotAction extends SingletonAction {
   readonly #slot: number;
   constructor(slot: number) {
@@ -120,6 +165,8 @@ abstract class CommandAction extends SingletonAction {
 class FocusPi extends CommandAction { readonly command = ["focus", "pi"]; }
 @action({ UUID: "com.patrick.agentctl.focus-t3" })
 class FocusT3 extends CommandAction { readonly command = ["focus", "t3"]; }
+@action({ UUID: "com.patrick.agentctl.launch-t3" })
+class LaunchT3 extends CommandAction { readonly command = ["launch", "t3"]; }
 @action({ UUID: "com.patrick.agentctl.focus-claude" })
 class FocusClaude extends CommandAction { readonly command = ["focus", "claude"]; }
 @action({ UUID: "com.patrick.agentctl.new-session" })
@@ -129,24 +176,31 @@ class OpenWorkspace extends CommandAction { readonly command = ["workspace", "op
 
 @action({ UUID: "com.patrick.agentctl.reasoning" })
 class ReasoningDial extends SingletonAction {
-  override async onWillAppear(event: WillAppearEvent): Promise<void> {
+  #operationQueue = Promise.resolve();
+
+  override onWillAppear(event: WillAppearEvent): void {
     if (!event.action.isDial()) return;
-    try {
-      const result = await requestBridge<ReasoningResult>(["reasoning", "get"]);
-      await event.action.setFeedback({ title: "Reasoning", value: result.display });
-    } catch {
-      await event.action.setFeedback({ title: "Reasoning", value: "Unknown" });
-    }
+    reasoningPoller.subscribe(event.action.id, event.action);
+  }
+
+  override onWillDisappear(event: WillDisappearEvent): void {
+    reasoningPoller.unsubscribe(event.action.id);
   }
 
   override async onDialRotate(event: DialRotateEvent): Promise<void> {
     const direction = event.payload.ticks > 0 ? "up" : "down";
     const steps = Math.min(3, Math.max(1, Math.abs(event.payload.ticks)));
-    await this.#apply(event.action, direction, steps);
+    await this.#enqueue(event.action, direction, steps);
   }
 
   override async onDialDown(event: DialDownEvent): Promise<void> {
-    await this.#apply(event.action, "press", 1);
+    await this.#enqueue(event.action, "press", 1);
+  }
+
+  async #enqueue(target: FeedbackTarget, operation: "up" | "down" | "press", steps: number): Promise<void> {
+    const queued = this.#operationQueue.then(() => this.#apply(target, operation, steps));
+    this.#operationQueue = queued.catch(() => undefined);
+    await queued;
   }
 
   async #apply(target: FeedbackTarget, operation: "up" | "down" | "press", steps: number): Promise<void> {
@@ -156,13 +210,20 @@ class ReasoningDial extends SingletonAction {
         result = await requestBridge<ReasoningResult>(["reasoning", operation]);
       }
       if (!result) return;
-      await target.setFeedback({ title: "Reasoning", value: result.display });
+      await reasoningPoller.show(result);
       if (result.outcome !== "applied") await target.showAlert();
     } catch {
       await target.setFeedback({ title: "Reasoning", value: "Unknown" });
       await target.showAlert();
     }
   }
+}
+
+function reasoningValue(result: ReasoningResult): string {
+  if (!result.effective) return result.outcome === "rejected" ? "Unknown" : result.display;
+  return result.effective === "xhigh"
+    ? "XHigh"
+    : `${result.effective[0]?.toUpperCase() ?? ""}${result.effective.slice(1)}`;
 }
 
 function slotTitle(session: SessionRecord, pinned: boolean): string {
@@ -187,6 +248,7 @@ streamDeck.actions.registerAction(new SessionSlot3());
 streamDeck.actions.registerAction(new SessionSlot4());
 streamDeck.actions.registerAction(new FocusPi());
 streamDeck.actions.registerAction(new FocusT3());
+streamDeck.actions.registerAction(new LaunchT3());
 streamDeck.actions.registerAction(new FocusClaude());
 streamDeck.actions.registerAction(new NewSession());
 streamDeck.actions.registerAction(new OpenWorkspace());
