@@ -3,7 +3,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { AgentctlError } from "../core/errors.js";
+import type { ReasoningLevel } from "../core/reasoning.js";
 import type { CommandRunner } from "./process.js";
+
+export interface T3UiReasoningState {
+  readonly title: string;
+  readonly reasoning: ReasoningLevel | null;
+  readonly executionMode: "standard" | "fast" | null;
+}
 
 export interface WindowsPlatform {
   focusProcess(processName: string): Promise<boolean>;
@@ -11,6 +18,8 @@ export interface WindowsPlatform {
   sendShortcut(shortcut: string): Promise<void>;
   openWorkspace(path: string, editorCommand: string, editorArguments: readonly string[]): void;
   commandExists(command: string): Promise<boolean>;
+  readT3Reasoning(): Promise<T3UiReasoningState | null>;
+  setT3Reasoning(level: ReasoningLevel): Promise<T3UiReasoningState | null>;
 }
 
 export class NativeWindowsPlatform implements WindowsPlatform {
@@ -51,6 +60,31 @@ export class NativeWindowsPlatform implements WindowsPlatform {
     return result.exitCode === 0 && result.stdout.trim().length > 0;
   }
 
+  async readT3Reasoning(): Promise<T3UiReasoningState | null> {
+    return this.#t3ReasoningScript("read-t3-reasoning.ps1", []);
+  }
+
+  async setT3Reasoning(level: ReasoningLevel): Promise<T3UiReasoningState | null> {
+    return this.#t3ReasoningScript("set-t3-reasoning.ps1", ["-Level", level]);
+  }
+
+  async #t3ReasoningScript(name: string, arguments_: readonly string[]): Promise<T3UiReasoningState | null> {
+    const result = await this.#runScript(name, arguments_);
+    if (result.exitCode !== 0) {
+      throw new AgentctlError("EXTERNAL_FAILURE", "Windows could not inspect T3's foreground reasoning control.", {
+        stderr: result.stderr.trim(),
+      });
+    }
+    try {
+      const value = JSON.parse(result.stdout.trim()) as unknown;
+      if (value === null) return null;
+      if (isT3UiReasoningState(value)) return value;
+    } catch (error) {
+      throw new AgentctlError("EXTERNAL_FAILURE", "T3 returned invalid foreground reasoning state.", {}, { cause: error });
+    }
+    throw new AgentctlError("EXTERNAL_FAILURE", "T3 returned invalid foreground reasoning state.");
+  }
+
   async #booleanScript(name: string, arguments_: readonly string[]): Promise<boolean> {
     const result = await this.#runScript(name, arguments_);
     return result.exitCode === 0 && result.stdout.trim().toLowerCase() === "true";
@@ -68,4 +102,12 @@ export class NativeWindowsPlatform implements WindowsPlatform {
       ...arguments_,
     ], { timeoutMs: 5_000 });
   }
+}
+
+function isT3UiReasoningState(value: unknown): value is T3UiReasoningState {
+  if (!value || typeof value !== "object") return false;
+  const state = value as Record<string, unknown>;
+  return typeof state.title === "string"
+    && (state.reasoning === null || ["low", "medium", "high", "xhigh"].includes(String(state.reasoning)))
+    && (state.executionMode === null || ["standard", "fast"].includes(String(state.executionMode)));
 }

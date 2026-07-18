@@ -50,9 +50,14 @@ test("T3 client uses a bearer session only against the published loopback runtim
       authorization: "Bearer test-secret",
     }]);
 
+    const fresh = await client.snapshot(context, { fresh: true });
+    assert.equal(fresh.snapshotSequence, 7);
+    assert.equal(seen.length, 2);
+
     await client.dispatch({ type: "test" }, context);
     await client.snapshot(context);
     assert.deepEqual(seen.map(({ method, url }) => ({ method, url })), [
+      { method: "GET", url: "/api/orchestration/snapshot" },
       { method: "GET", url: "/api/orchestration/snapshot" },
       { method: "POST", url: "/api/orchestration/dispatch" },
       { method: "GET", url: "/api/orchestration/snapshot" },

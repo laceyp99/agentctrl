@@ -2,6 +2,7 @@ import type { AgentctlErrorCode, AgentctlErrorDetails } from "./errors.js";
 
 export const PUBLIC_COMMANDS = [
   "focus",
+  "launch",
   "new",
   "reasoning",
   "execution-mode",

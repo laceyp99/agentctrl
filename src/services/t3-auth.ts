@@ -12,6 +12,10 @@ export interface T3AuthorizationResult {
   readonly secretFile: string;
 }
 
+export function t3ExecutablePath(localAppData: string): string {
+  return join(localAppData, "Programs", "t3code", "T3 Code (Alpha).exe");
+}
+
 export async function authorizeT3(options: {
   readonly config: AgentctlConfig;
   readonly paths: AgentctlPaths;
@@ -20,7 +24,7 @@ export async function authorizeT3(options: {
   readonly childEnvironment: NodeJS.ProcessEnv;
 }): Promise<T3AuthorizationResult> {
   const installation = join(options.localAppData, "Programs", "t3code");
-  const electron = join(installation, "T3 Code (Alpha).exe");
+  const electron = t3ExecutablePath(options.localAppData);
   const archive = join(installation, "resources", "app.asar");
   const serverEntry = join(archive, "apps", "server", "dist", "bin.mjs");
   try {

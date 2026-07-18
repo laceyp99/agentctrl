@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { access } from "node:fs/promises";
 import { basename } from "node:path";
 
 import { AgentctlError, toAgentctlError } from "../core/errors.js";
@@ -11,6 +12,7 @@ import {
 } from "../core/reasoning.js";
 import { normalizeSafeLabel, type NormalizedSession, type SessionCapabilities, type SessionState } from "../core/session.js";
 import type { WindowsPlatform } from "../platform/windows.js";
+import type { CommandRunner } from "../platform/process.js";
 import type {
   AdapterActionResult,
   AdapterContext,
@@ -29,10 +31,23 @@ import {
 
 type VisibleThreadResolver = (snapshot: T3Snapshot) => Promise<readonly string[]>;
 
+/**
+ * T3's sidebar and thread jump commands use most-recently-updated order.
+ * Archived and deleted threads are not present in the visible jump list.
+ */
+export async function visibleT3ThreadIds(snapshot: T3Snapshot): Promise<readonly string[]> {
+  return snapshot.threads
+    .filter((thread) => thread.deletedAt === null && thread.archivedAt === null)
+    .toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
+    .map((thread) => thread.id);
+}
+
 export class T3Adapter implements HarnessAdapter {
   readonly id = "t3" as const;
   readonly #client: T3Client;
   readonly #platform: WindowsPlatform;
+  readonly #runner: CommandRunner | null;
+  readonly #executable: string | null;
   readonly #visibleThreadResolver: VisibleThreadResolver | null;
   readonly #threadBySessionId = new Map<string, T3Thread>();
   readonly #jumpIndex = new Map<string, number>();
@@ -40,10 +55,14 @@ export class T3Adapter implements HarnessAdapter {
   constructor(options: {
     readonly client: T3Client;
     readonly platform: WindowsPlatform;
+    readonly runner?: CommandRunner;
+    readonly executable?: string;
     readonly visibleThreadResolver?: VisibleThreadResolver | null;
   }) {
     this.#client = options.client;
     this.#platform = options.platform;
+    this.#runner = options.runner ?? null;
+    this.#executable = options.executable ?? null;
     this.#visibleThreadResolver = options.visibleThreadResolver ?? null;
   }
 
@@ -59,7 +78,7 @@ export class T3Adapter implements HarnessAdapter {
       supportedReasoningLevels: REASONING_LEVELS,
       degradationReasons: this.#visibleThreadResolver
         ? []
-        : ["This T3 build has no thread deep-link API; exact open requires a proven visible shortcut index."],
+        : ["This T3 build has no thread deep-link API; exact open requires the visible Ctrl+1 through Ctrl+9 shortcut order."],
     };
   }
 
@@ -97,6 +116,26 @@ export class T3Adapter implements HarnessAdapter {
     return { harness: "t3", action: "focus", message: "Focused T3 Code.", verified: true };
   }
 
+  async launch(_context: AdapterContext): Promise<AdapterActionResult> {
+    if (!this.#runner || !this.#executable) {
+      throw new AgentctlError("CONFIGURATION", "The T3 application launcher is not configured.");
+    }
+    try {
+      await access(this.#executable);
+    } catch (error) {
+      throw new AgentctlError("UNAVAILABLE", "The T3 Code application executable was not found.", {
+        path: this.#executable,
+      }, { cause: error });
+    }
+    this.#runner.start(this.#executable, []);
+    return {
+      harness: "t3",
+      action: "launch",
+      message: "Started T3 Code.",
+      verified: false,
+    };
+  }
+
   async newSession(context: AdapterContext): Promise<AdapterActionResult> {
     await this.focus(context);
     await this.#platform.sendShortcut("^n");
@@ -127,8 +166,8 @@ export class T3Adapter implements HarnessAdapter {
     return {
       harness: "t3",
       action: "open-session",
-      message: `Focused T3 thread ${session.title}.`,
-      verified: true,
+      message: `Sent Ctrl+${index} to open T3 thread ${session.title}.`,
+      verified: false,
     };
   }
 
@@ -137,18 +176,54 @@ export class T3Adapter implements HarnessAdapter {
     session: NormalizedSession | null,
     context: AdapterContext,
   ): Promise<ReasoningResult> {
+    const updated = await this.#platform.setT3Reasoning?.(level);
+    if (updated) {
+      return finalizeReasoningResult({
+        requested: level,
+        supported: REASONING_LEVELS,
+        effective: updated?.reasoning ?? null,
+        verified: updated?.reasoning === level,
+      });
+    }
     const thread = await this.#resolveThread(session, context);
     if (!isCodexThread(thread)) {
       return finalizeReasoningResult({ requested: level, supported: [], effective: null, verified: false });
     }
     const options = withReasoningAndStandard(thread.modelSelection.options, level);
     await this.#updateModelSelection(thread, options, context);
-    const effective = await this.#readReasoning(thread.id, context);
+    const effective = await this.#readReasoning(thread.id, level, context);
     return finalizeReasoningResult({
       requested: level,
       supported: REASONING_LEVELS,
       effective,
       verified: effective === level,
+    });
+  }
+
+  async getReasoning(
+    session: NormalizedSession | null,
+    context: AdapterContext,
+  ): Promise<ReasoningResult> {
+    const foreground = await this.getForegroundReasoning(context);
+    if (foreground) return foreground;
+    const thread = await this.#resolveThread(session, context);
+    const effective = reasoningFromSelection(thread.modelSelection);
+    return finalizeReasoningResult({
+      requested: effective ?? "medium",
+      supported: isCodexThread(thread) ? REASONING_LEVELS : [],
+      effective,
+      verified: effective !== null,
+    });
+  }
+
+  async getForegroundReasoning(_context: AdapterContext): Promise<ReasoningResult | null> {
+    const foreground = await this.#platform.readT3Reasoning?.();
+    if (!foreground?.reasoning) return null;
+    return finalizeReasoningResult({
+      requested: foreground.reasoning,
+      supported: REASONING_LEVELS,
+      effective: foreground.reasoning,
+      verified: true,
     });
   }
 
@@ -162,7 +237,11 @@ export class T3Adapter implements HarnessAdapter {
     }
     const options = enforceStandardExecutionOptions(thread.modelSelection.options);
     await this.#updateModelSelection(thread, options, context);
-    const updated = await this.#readThread(thread.id, context);
+    const updated = await this.#readThread(
+      thread.id,
+      (candidate) => optionValue(candidate.modelSelection.options, "serviceTier") === "default",
+      context,
+    );
     const serviceTier = optionValue(updated.modelSelection.options, "serviceTier");
     if (serviceTier !== "default") {
       throw new AgentctlError("EXTERNAL_FAILURE", "T3 did not verify Standard execution mode.", {
@@ -223,9 +302,14 @@ export class T3Adapter implements HarnessAdapter {
     }
     const snapshot = await this.#client.snapshot(context);
     const active = snapshot.threads.filter((thread) => thread.deletedAt === null && thread.archivedAt === null);
-    const thread = session
+    const foreground = await this.#platform.readT3Reasoning?.();
+    const foregroundMatches = foreground && foreground.title !== "New thread"
+      ? active.filter((candidate) => candidate.title === foreground.title)
+      : [];
+    const foregroundThread = foregroundMatches.length === 1 ? foregroundMatches[0] : null;
+    const thread = foregroundThread ?? (session
       ? active.find((candidate) => `t3:${candidate.id}` === session.id)
-      : active.toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))[0];
+      : active.toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))[0]);
     if (!thread) throw new AgentctlError("NOT_FOUND", "No active T3 thread accepts this operation.");
     return thread;
   }
@@ -247,18 +331,37 @@ export class T3Adapter implements HarnessAdapter {
     }, context);
   }
 
-  async #readReasoning(threadId: string, context: AdapterContext): Promise<ReasoningLevel | null> {
-    const thread = await this.#readThread(threadId, context);
+  async #readReasoning(
+    threadId: string,
+    expected: ReasoningLevel,
+    context: AdapterContext,
+  ): Promise<ReasoningLevel | null> {
+    const thread = await this.#readThread(
+      threadId,
+      (candidate) => optionValue(candidate.modelSelection.options, "reasoningEffort") === expected,
+      context,
+    );
     const value = optionValue(thread.modelSelection.options, "reasoningEffort");
     return isReasoningLevel(value) ? value : null;
   }
 
-  async #readThread(threadId: string, context: AdapterContext): Promise<T3Thread> {
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const thread = (await this.#client.snapshot(context)).threads.find((candidate) => candidate.id === threadId);
-      if (thread) return thread;
-      await cancellableDelay(50, context.signal);
+  async #readThread(
+    threadId: string,
+    matches: (thread: T3Thread) => boolean,
+    context: AdapterContext,
+  ): Promise<T3Thread> {
+    let lastSeen: T3Thread | null = null;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const thread = (await this.#client.snapshot(context, { fresh: true })).threads.find(
+        (candidate) => candidate.id === threadId,
+      );
+      if (thread) {
+        lastSeen = thread;
+        if (matches(thread)) return thread;
+      }
+      await cancellableDelay(100, context.signal);
     }
+    if (lastSeen) return lastSeen;
     throw new AgentctlError("NOT_FOUND", "T3 thread disappeared after its metadata update.", { threadId });
   }
 }
@@ -295,7 +398,7 @@ export function normalizeT3Thread(
     confidence: "verified",
     degradationReason: canOpen
       ? null
-      : "T3 0.0.28 does not expose thread deep links and the visible jump index is not proven.",
+      : "T3 does not expose thread deep links and this thread is outside the visible Ctrl+1 through Ctrl+9 shortcut list.",
   };
 }
 

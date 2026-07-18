@@ -93,9 +93,11 @@ export class T3Client {
   #snapshotInFlight: Promise<T3Snapshot> | null = null;
   #snapshotGeneration = 0;
 
-  async snapshot(context: AdapterContext): Promise<T3Snapshot> {
-    if (this.#snapshotCache && this.#snapshotCache.expiresAt > Date.now()) return this.#snapshotCache.value;
-    if (this.#snapshotInFlight) return this.#snapshotInFlight;
+  async snapshot(context: AdapterContext, options: { readonly fresh?: boolean } = {}): Promise<T3Snapshot> {
+    if (!options.fresh && this.#snapshotCache && this.#snapshotCache.expiresAt > Date.now()) {
+      return this.#snapshotCache.value;
+    }
+    if (!options.fresh && this.#snapshotInFlight) return this.#snapshotInFlight;
     const generation = this.#snapshotGeneration;
     const request = this.#request<T3Snapshot>(context, "/api/orchestration/snapshot").then((value) => {
       if (generation === this.#snapshotGeneration) {
@@ -103,7 +105,7 @@ export class T3Client {
       }
       return value;
     });
-    this.#snapshotInFlight = request;
+    if (!options.fresh) this.#snapshotInFlight = request;
     try {
       return await request;
     } finally {

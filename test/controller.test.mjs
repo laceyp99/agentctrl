@@ -77,6 +77,15 @@ test("slot presses become workspace context and dial presses always request Medi
     };
     await controller.dispatcher.dispatch(parseCommandLine(["new"]));
     assert.deepEqual(started, ["pi"]);
+
+    const launched = [];
+    registry.get("t3").launch = async () => {
+      launched.push("t3");
+      return { harness: "t3", action: "launch", message: "launched", verified: false };
+    };
+    await controller.dispatcher.dispatch(parseCommandLine(["launch", "t3"]));
+    assert.deepEqual(launched, ["t3"]);
+    assert.equal((await store.load()).focusedHarness, "t3");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -106,6 +115,131 @@ test("Fast mode is visibly rejected at the controller boundary", async () => {
       controller.dispatcher.dispatch(parseCommandLine(["execution-mode", "fast"])),
       (error) => error.code === "INVALID_ARGUMENT" && /Fast is disabled/.test(error.message),
     );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("implicit reasoning honors the focused harness without losing its selected session", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "agentctl-controller-"));
+  const paths = resolveAgentctlPaths(directory);
+  const calls = [];
+  const pi = sessionFixture({ id: "pi:old", harness: "pi", reasoning: "low", updatedAt: "2026-07-17T16:00:00.000Z" });
+  const t3Older = sessionFixture({ id: "t3:selected", harness: "t3", reasoning: "medium", updatedAt: "2026-07-17T14:00:00.000Z" });
+  const t3Newer = sessionFixture({ id: "t3:newer", harness: "t3", reasoning: "high", updatedAt: "2026-07-17T15:00:00.000Z" });
+  const registry = new AdapterRegistry([
+    adapter("pi", [pi], calls),
+    adapter("t3", [t3Older, t3Newer], calls),
+  ]);
+  const store = new StateStore(paths, nullLogger);
+  const config = defaultConfig();
+  const aggregator = new SessionAggregator({ registry, stateStore: store, config, paths, logger: nullLogger });
+  const controller = new AgentController({
+    registry,
+    aggregator,
+    stateStore: store,
+    config,
+    paths,
+    logger: nullLogger,
+    platform: {},
+    runner: {},
+    environment: {},
+    homeDirectory: directory,
+  });
+  try {
+    await store.recordSelection(pi.id, "pi");
+    await store.recordFocusedHarness("t3");
+    await controller.dispatcher.dispatch(parseCommandLine(["reasoning", "up"]));
+    assert.deepEqual(calls.at(-1), ["reasoning", "xhigh", "t3:newer"]);
+
+    await store.recordSelection(t3Older.id, "t3");
+    await controller.dispatcher.dispatch(parseCommandLine(["reasoning", "up"]));
+    assert.deepEqual(calls.at(-1), ["reasoning", "high", "t3:selected"]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("dial steps use adapter readback for foreground-only reasoning state", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "agentctl-controller-"));
+  const paths = resolveAgentctlPaths(directory);
+  const calls = [];
+  const t3 = sessionFixture({ id: "t3:stored", harness: "t3", reasoning: "high" });
+  const foregroundAdapter = adapter("t3", [t3], calls);
+  foregroundAdapter.getReasoning = async () => ({
+    requested: "low",
+    display: "Low",
+    executionMode: "standard",
+    fastModeAllowed: false,
+    effective: "low",
+    supported: ["low", "medium", "high", "xhigh"],
+    verified: true,
+    outcome: "applied",
+    message: "Low reasoning is active.",
+  });
+  const registry = new AdapterRegistry([foregroundAdapter]);
+  const store = new StateStore(paths, nullLogger);
+  const config = defaultConfig();
+  const aggregator = new SessionAggregator({ registry, stateStore: store, config, paths, logger: nullLogger });
+  const controller = new AgentController({
+    registry,
+    aggregator,
+    stateStore: store,
+    config,
+    paths,
+    logger: nullLogger,
+    platform: {},
+    runner: {},
+    environment: {},
+    homeDirectory: directory,
+  });
+  try {
+    await store.recordSelection(t3.id, "t3");
+    await controller.dispatcher.dispatch(parseCommandLine(["reasoning", "up"]));
+    assert.deepEqual(calls.at(-1), ["reasoning", "medium", "t3:stored"]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("foreground reasoning bypasses stored-session aggregation", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "agentctl-controller-"));
+  const paths = resolveAgentctlPaths(directory);
+  const calls = [];
+  const foregroundAdapter = adapter("t3", [], calls);
+  foregroundAdapter.listSessions = async () => { throw new Error("stored sessions should not be read"); };
+  foregroundAdapter.getForegroundReasoning = async () => ({
+    requested: "medium",
+    display: "Medium",
+    executionMode: "standard",
+    fastModeAllowed: false,
+    effective: "medium",
+    supported: ["low", "medium", "high", "xhigh"],
+    verified: true,
+    outcome: "applied",
+    message: "Medium reasoning is active.",
+  });
+  const registry = new AdapterRegistry([foregroundAdapter]);
+  const store = new StateStore(paths, nullLogger);
+  const config = defaultConfig();
+  const aggregator = new SessionAggregator({ registry, stateStore: store, config, paths, logger: nullLogger });
+  const controller = new AgentController({
+    registry,
+    aggregator,
+    stateStore: store,
+    config,
+    paths,
+    logger: nullLogger,
+    platform: {},
+    runner: {},
+    environment: {},
+    homeDirectory: directory,
+  });
+  try {
+    const readback = await controller.dispatcher.dispatch(parseCommandLine(["reasoning", "get"]));
+    assert.equal(readback.effective, "medium");
+    await controller.dispatcher.dispatch(parseCommandLine(["reasoning", "up"]));
+    assert.deepEqual(calls.at(-1), ["reasoning", "high", undefined]);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

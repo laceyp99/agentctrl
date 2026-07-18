@@ -44,6 +44,7 @@ Deck profile. Follow [the operations guide](docs/operations.md) to place its act
 
 ```text
 agentctl focus pi|t3|claude
+agentctl launch t3
 agentctl new [--harness pi|t3|claude]
 agentctl sessions --json
 agentctl session-slot 1 open

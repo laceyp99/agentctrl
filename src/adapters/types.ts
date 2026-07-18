@@ -32,6 +32,7 @@ export interface HarnessAdapter {
   listSessions(context: AdapterContext): Promise<readonly NormalizedSession[]>;
   isFocused?(context: AdapterContext): Promise<boolean>;
   focus?(context: AdapterContext): Promise<AdapterActionResult>;
+  launch?(context: AdapterContext): Promise<AdapterActionResult>;
   newSession?(context: AdapterContext): Promise<AdapterActionResult>;
   openSession?(session: NormalizedSession, context: AdapterContext): Promise<AdapterActionResult>;
   setReasoning?(
@@ -39,6 +40,11 @@ export interface HarnessAdapter {
     session: NormalizedSession | null,
     context: AdapterContext,
   ): Promise<ReasoningResult>;
+  getReasoning?(
+    session: NormalizedSession | null,
+    context: AdapterContext,
+  ): Promise<ReasoningResult>;
+  getForegroundReasoning?(context: AdapterContext): Promise<ReasoningResult | null>;
   setExecutionMode?(
     session: NormalizedSession | null,
     context: AdapterContext,

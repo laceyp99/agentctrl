@@ -65,6 +65,7 @@ export class AgentController {
     this.dispatcher.register("session-slot", async (request) => this.#sessionSlot(request));
     this.dispatcher.register("open-session", async (request) => this.#openSession(request));
     this.dispatcher.register("focus", async (request) => this.#focus(request));
+    this.dispatcher.register("launch", async (request) => this.#launch(request));
     this.dispatcher.register("new", async (request) => this.#newSession(request));
     this.dispatcher.register("reasoning", async (request) => this.#reasoning(request));
     this.dispatcher.register("execution-mode", async (request) => this.#executionMode(request));
@@ -117,6 +118,15 @@ export class AgentController {
     return result;
   }
 
+  async #launch(request: CommandRequest): Promise<AdapterActionResult> {
+    const harness = requiredHarness(request.arguments[0] ?? stringOption(request, "harness"));
+    const adapter = this.#registry.get(harness);
+    if (!adapter.launch) throw new AgentctlError("UNSUPPORTED", `${harness} cannot be launched.`);
+    const result = await this.#runAdapter(adapter, (context) => adapter.launch?.(context));
+    await this.#stateStore.recordFocusedHarness(harness);
+    return result;
+  }
+
   async #newSession(request: CommandRequest): Promise<AdapterActionResult> {
     const requestedHarness = request.arguments[0] ?? stringOption(request, "harness");
     const state = await this.#stateStore.load();
@@ -132,13 +142,41 @@ export class AgentController {
   }
 
   async #reasoning(request: CommandRequest) {
+    const explicitHarness = optionalHarness(stringOption(request, "harness"));
+    const hasExplicitSession = stringOption(request, "slot") !== null || stringOption(request, "session") !== null;
+    if (!hasExplicitSession) {
+      const candidates = explicitHarness
+        ? [this.#registry.get(explicitHarness)]
+        : this.#registry.list().filter((candidate) => candidate.getForegroundReasoning);
+      for (const candidate of candidates) {
+        if (!candidate.getForegroundReasoning) continue;
+        const foreground = await this.#runAdapter(
+          candidate,
+          (context) => candidate.getForegroundReasoning?.(context),
+        );
+        if (!foreground) continue;
+        if (request.arguments[0]?.toLowerCase() === "get") return foreground;
+        if (!candidate.setReasoning) {
+          throw new AgentctlError("UNSUPPORTED", `${candidate.id} has no reasoning control.`);
+        }
+        const value = request.arguments[0]?.toLowerCase() === "set" ? request.arguments[1] : request.arguments[0];
+        const requested = reasoningRequest(value, foreground.effective);
+        return this.#runAdapter(
+          candidate,
+          (context) => candidate.setReasoning?.(requested, null, context),
+        );
+      }
+    }
     const target = await this.#resolveTarget(request);
-    const harness = target?.harness ?? optionalHarness(stringOption(request, "harness"))
+    const harness = target?.harness ?? explicitHarness
       ?? (await this.#stateStore.load()).focusedHarness;
     if (!harness) throw new AgentctlError("NOT_FOUND", "No active harness was selected for reasoning control.");
     const adapter = this.#registry.get(harness);
     if (!adapter.setReasoning) throw new AgentctlError("UNSUPPORTED", `${harness} has no reasoning control.`);
     if (request.arguments[0]?.toLowerCase() === "get") {
+      if (adapter.getReasoning) {
+        return this.#runAdapter(adapter, (context) => adapter.getReasoning?.(target, context));
+      }
       const context = await this.#runAdapter(adapter, (adapterContext) => adapter.capabilities(adapterContext));
       return {
         requested: target?.reasoning ?? null,
@@ -153,7 +191,10 @@ export class AgentController {
       };
     }
     const value = request.arguments[0]?.toLowerCase() === "set" ? request.arguments[1] : request.arguments[0];
-    const requested = reasoningRequest(value, target?.reasoning ?? null);
+    const current = adapter.getReasoning
+      ? await this.#runAdapter(adapter, (context) => adapter.getReasoning?.(target, context))
+      : null;
+    const requested = reasoningRequest(value, current?.effective ?? target?.reasoning ?? null);
     const result = await this.#runAdapter(adapter, (context) => adapter.setReasoning?.(requested, target, context));
     if (target) await this.#stateStore.recordSelection(target.id, target.harness);
     return result;
@@ -278,6 +319,16 @@ export class AgentController {
     const state = await this.#stateStore.load();
     const harness = optionalHarness(stringOption(request, "harness"));
     if (harness) return aggregated.all.find((session) => session.harness === harness) ?? null;
+    if (state.focusedHarness) {
+      const selectedInFocusedHarness = state.lastSelectedSessionId
+        ? aggregated.all.find((session) => (
+          session.id === state.lastSelectedSessionId && session.harness === state.focusedHarness
+        ))
+        : null;
+      if (selectedInFocusedHarness) return selectedInFocusedHarness;
+      const focused = aggregated.all.find((session) => session.harness === state.focusedHarness);
+      if (focused) return focused;
+    }
     if (state.lastSelectedSessionId) {
       const selected = aggregated.all.find((session) => session.id === state.lastSelectedSessionId);
       if (selected) return selected;
