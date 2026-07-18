@@ -65,6 +65,16 @@ export default function agentctlPiExtension(pi: PiExtensionApi): void {
   let server: Server | null = null;
   let heartbeatTimer: NodeJS.Timeout | null = null;
   let writeQueue = Promise.resolve();
+  let terminalMarkerEnabled = false;
+
+  const publishTerminalMarker = (): void => {
+    if (!terminalMarkerEnabled) return;
+    try {
+      process.stdout.write(`\u001b]0;${terminalMarker}\u0007`);
+    } catch {
+      // A closed or redirected terminal should not interrupt heartbeat publication.
+    }
+  };
 
   const snapshot = (): PiHeartbeat => {
     const now = new Date().toISOString();
@@ -91,6 +101,7 @@ export default function agentctlPiExtension(pi: PiExtensionApi): void {
   };
 
   const persist = (): Promise<void> => {
+    publishTerminalMarker();
     writeQueue = writeQueue.then(async () => {
       await mkdir(dirname(statusFile), { recursive: true });
       const temporary = `${statusFile}.tmp`;
@@ -150,9 +161,8 @@ export default function agentctlPiExtension(pi: PiExtensionApi): void {
     actionable = false;
     completedAt = null;
     updatedAt = new Date().toISOString();
-    if (nextContext.mode === "tui" && process.stdout.isTTY) {
-      process.stdout.write(`\u001b]0;${terminalMarker}\u0007`);
-    }
+    terminalMarkerEnabled = nextContext.mode === "tui" && Boolean(process.stdout.isTTY);
+    publishTerminalMarker();
     await startServer();
     await persist();
   });
