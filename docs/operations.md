@@ -12,77 +12,39 @@ existing profile is preserved:
 | Key 3 | Session Slot 3 |
 | Key 4 | Session Slot 4 |
 | Key 5 | Existing dictation action, unchanged |
-| Key 6 | Built-in folder containing Focus Pi, Focus T3, and Focus Claude |
+| Key 6 | Focus T3 (or Launch T3) |
 | Key 7 | New Session |
 | Key 8 | Open Workspace |
 | Dial 1 | Reasoning |
 | Dials 2-4 | Unassigned |
 
-Session keys refresh every three seconds. Their first line shows pin/state plus harness or provider;
-their second line is a short safe repository or session identifier. The state marks are:
+The plugin no longer has Focus Pi or Focus Claude actions. If they are still placed in your profile,
+Stream Deck shows them as missing; delete those keys.
+
+Session keys refresh every three seconds. The first line shows a state mark plus the provider
+(`Codex`, `Claude`, `Pi`); the second line is the T3 project name. The marks are:
 
 | Mark | Meaning |
 |---|---|
-| `!` | Waiting for input or approval |
-| `x` | Blocked or failed |
-| `>` | Running |
-| check mark | Recently completed |
-| middle dot | Idle |
-| diamond | Manually pinned within its state class |
+| `!` | Waiting for input, approval, or a ready plan |
+| `×` | Blocked or failed |
+| `▶` | Running |
+| `✓` | Completed, not yet settled |
+| `·` | Idle |
+| `◆` | Pinned in T3 |
 
-The four keys are one global ranking. Pin from the CLI with `agentctl pin --slot N`; unpin with
-`agentctl unpin --slot N`. Completed and non-actionable failed sessions cycle out after about ten
-minutes. Overflow remains available through `agentctl sessions` and the harness applications.
+## Controls
 
-## Selection and controls
+- A session key opens its thread by clicking the matching row in T3's sidebar, then records it as
+  the selected session.
+- Focus T3 brings the existing window forward; Launch T3 starts the app when it is not running.
+- New Session focuses T3 and sends `Ctrl+N`.
+- Open Workspace opens the last pressed session's worktree or project folder in VS Code, otherwise
+  the top-ranked session's.
+- The Reasoning dial steps through the open thread's model levels; pressing it resets to the
+  model's default. Each step takes about a second because it opens and closes the picker.
 
-- A session-key press records that session as selected before trying to open it.
-- Launch T3 starts the installed T3 Code executable even when no T3 window or process exists. Focus
-  T3 remains a separate action for bringing an already-running window forward.
-- Open Workspace prefers the last pressed session, then a session in the focused harness, then the
-  globally top-ranked session. It opens an exact worktree before a working directory or repo root.
-- New Session uses an explicit `--harness` when supplied, otherwise the focused harness, otherwise
-  the top-ranked session's harness.
-- Reasoning uses the selected session when it belongs to the focused harness. Otherwise it uses the
-  most relevant session in the focused harness, preventing an older selection in another app from
-  receiving dial changes.
-- Reasoning rotation walks Low, Medium, High, and XHigh. A dial press always requests Medium.
-- The reasoning display refreshes every two seconds and shows the adapter's effective readback;
-  rapid dial events are applied in order.
-- When T3 is the foreground app, reasoning reads and changes use its visible composer control, so
-  the dial follows the current thread or new-thread draft. Stored thread metadata is the fallback
-  when T3 is not foreground.
-- Unsupported operations show the Stream Deck alert overlay and leave the current state intact.
-- OpenAI Fast mode is outside the command surface; T3 Codex model updates explicitly retain
-  Standard service tier.
-
-## Harness notes
-
-### Pi
-
-Run `agentctl install pi` once, then restart or reload Pi. The extension publishes redacted local
-heartbeats and a per-process named pipe. Opening a live Pi session focuses its existing Windows
-Terminal tab through UI Automation; it never relies on tab order or mouse coordinates. Closed Pi
-history can still provide a workspace but cannot reopen a terminal tab.
-
-### T3 Code
-
-Run `agentctl authorize t3` while T3 is running. Session identity, provider state, approvals,
-worktrees, and Codex model options come from T3's authenticated orchestration API.
-
-T3 does not expose a thread deep link. Agentctl maps the nine most recently updated active threads
-to T3's visible sidebar shortcuts and sends `Ctrl+1` through `Ctrl+9` after focusing the app. Threads
-outside those first nine remain visible in session status and workspace controls, but exact opening
-returns typed feedback instead of guessing.
-
-Focusing T3 preserves its current normal or maximized window size and placement. A minimized window
-is restored before the shortcut is sent because Windows cannot focus it while it remains minimized.
-
-### Claude Code
-
-Claude support is intentionally minimal: New starts a marked Windows Terminal tab and Focus finds
-that controller-launched tab. Claude session inventory, exact reopen, workspace discovery, and
-reasoning are not claimed.
+See [controller behavior](behavior.md) for the rules.
 
 ## Recovery
 
@@ -93,16 +55,17 @@ agentctl.cmd doctor --json
 agentctl.cmd sessions --json
 ```
 
-- If every Stream Deck action shows offline, confirm `agentctl.cmd` is on `PATH`. A plugin action
-  starts `agentctl serve` automatically and retries the named pipe once.
-- The bridge exits automatically when its compiled CLI changes; the next plugin request starts the
-  updated build.
-- If Pi has no live heartbeat, reload Pi after installing the extension and re-run doctor.
-- If T3 reports authorization required, keep T3 running and run `agentctl authorize t3` again.
-- If workspace open fails, confirm `code.cmd` is on `PATH` or change `editor.command` in config.
-- If a stale session is still selected, press another session key or use an explicit `--slot` or
-  `--session` command.
+- **Every key shows `agentctl Offline`:** confirm `agentctl.cmd` is on `PATH`. The plugin starts
+  `agentctl serve` itself and retries once.
+- **`AUTH_REQUIRED`:** keep T3 running and run `agentctl.cmd authorize t3` again.
+- **"T3 answered with a web page" or a protocol warning in doctor:** T3 changed its API. Compare
+  `doctor`'s `serverVersion` and `protocol` with [discovery](discovery.md).
+- **A key alerts with `not-in-sidebar`:** the thread is settled, or the T3 window is showing a
+  different backend.
+- **The dial shows `Unknown`:** no T3 window with a composer is open.
+- **Workspace open fails:** confirm `code.cmd` is on `PATH`, or change `editor.command` in config.
 
-Local files live under `%LOCALAPPDATA%\agentctl` by default. `secrets.json` contains credentials;
-do not share it. `agentctl.log` records structured operational metadata but excludes prompt bodies
-and token values.
+The bridge exits when its compiled CLI changes; the next plugin request starts the new build.
+
+Local files live under `%LOCALAPPDATA%\agentctl`. `secrets.json` holds the T3 token; do not share
+it. `agentctl.log` records operational metadata only, never prompt text or token values.

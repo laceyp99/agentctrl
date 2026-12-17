@@ -5,16 +5,12 @@ export const PUBLIC_COMMANDS = [
   "launch",
   "new",
   "reasoning",
-  "execution-mode",
   "sessions",
   "session-slot",
   "open-session",
   "workspace",
-  "pin",
-  "unpin",
   "doctor",
   "authorize",
-  "install",
   "serve",
 ] as const;
 

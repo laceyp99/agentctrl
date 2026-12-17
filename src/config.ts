@@ -10,19 +10,12 @@ export interface AgentctlPaths {
   readonly stateFile: string;
   readonly logFile: string;
   readonly secretFile: string;
-  readonly piDir: string;
 }
 
 export interface AgentctlConfig {
-  readonly schemaVersion: 1;
-  readonly pollIntervalMs: number;
-  readonly adapterTimeoutMs: number;
+  readonly schemaVersion: 2;
   readonly editor: { readonly command: string; readonly arguments: readonly string[] };
-  readonly adapters: {
-    readonly pi: { readonly enabled: boolean };
-    readonly t3: { readonly enabled: boolean; readonly runtimeFile: string; readonly timeoutMs: number };
-    readonly claude: { readonly enabled: boolean };
-  };
+  readonly t3: { readonly runtimeFile: string; readonly timeoutMs: number };
 }
 
 export function defaultDataDirectory(environment: NodeJS.ProcessEnv = process.env): string {
@@ -38,25 +31,17 @@ export function resolveAgentctlPaths(dataDir = defaultDataDirectory()): Agentctl
     stateFile: join(absolute, "state.json"),
     logFile: join(absolute, "agentctl.log"),
     secretFile: join(absolute, "secrets.json"),
-    piDir: join(absolute, "pi"),
   };
 }
 
 export function defaultConfig(environment: NodeJS.ProcessEnv = process.env): AgentctlConfig {
   const profile = environment.USERPROFILE ?? homedir();
   return {
-    schemaVersion: 1,
-    pollIntervalMs: 2_000,
-    adapterTimeoutMs: 3_000,
+    schemaVersion: 2,
     editor: { command: "code.cmd", arguments: ["--reuse-window"] },
-    adapters: {
-      pi: { enabled: true },
-      t3: {
-        enabled: true,
-        runtimeFile: join(profile, ".t3", "userdata", "server-runtime.json"),
-        timeoutMs: 30_000,
-      },
-      claude: { enabled: true },
+    t3: {
+      runtimeFile: join(profile, ".t3", "userdata", "server-runtime.json"),
+      timeoutMs: 10_000,
     },
   };
 }
@@ -73,20 +58,15 @@ function parseConfig(value: unknown, fallback: AgentctlConfig): AgentctlConfig {
   if (!isRecord(value)) {
     throw new AgentctlError("CONFIGURATION", "The agentctl config must be a JSON object.");
   }
-  if (value.schemaVersion !== undefined && value.schemaVersion !== 1) {
-    throw new AgentctlError("CONFIGURATION", "Unsupported agentctl config schema version.", {
+  if (value.schemaVersion !== undefined && value.schemaVersion !== 2) {
+    throw new AgentctlError("CONFIGURATION", "Unsupported agentctl config schema version; see config.example.json.", {
       schemaVersion: value.schemaVersion,
     });
   }
   const editor = isRecord(value.editor) ? value.editor : {};
-  const adapters = isRecord(value.adapters) ? value.adapters : {};
-  const pi = isRecord(adapters.pi) ? adapters.pi : {};
-  const t3 = isRecord(adapters.t3) ? adapters.t3 : {};
-  const claude = isRecord(adapters.claude) ? adapters.claude : {};
+  const t3 = isRecord(value.t3) ? value.t3 : {};
   return {
-    schemaVersion: 1,
-    pollIntervalMs: positiveInteger(value.pollIntervalMs, fallback.pollIntervalMs),
-    adapterTimeoutMs: positiveInteger(value.adapterTimeoutMs, fallback.adapterTimeoutMs),
+    schemaVersion: 2,
     editor: {
       command: typeof editor.command === "string" && editor.command.trim()
         ? editor.command
@@ -95,18 +75,11 @@ function parseConfig(value: unknown, fallback: AgentctlConfig): AgentctlConfig {
         ? editor.arguments
         : fallback.editor.arguments,
     },
-    adapters: {
-      pi: { enabled: typeof pi.enabled === "boolean" ? pi.enabled : fallback.adapters.pi.enabled },
-      t3: {
-        enabled: typeof t3.enabled === "boolean" ? t3.enabled : fallback.adapters.t3.enabled,
-        runtimeFile: typeof t3.runtimeFile === "string" && t3.runtimeFile.trim()
-          ? resolve(t3.runtimeFile)
-          : fallback.adapters.t3.runtimeFile,
-        timeoutMs: positiveInteger(t3.timeoutMs, fallback.adapters.t3.timeoutMs),
-      },
-      claude: {
-        enabled: typeof claude.enabled === "boolean" ? claude.enabled : fallback.adapters.claude.enabled,
-      },
+    t3: {
+      runtimeFile: typeof t3.runtimeFile === "string" && t3.runtimeFile.trim()
+        ? resolve(t3.runtimeFile)
+        : fallback.t3.runtimeFile,
+      timeoutMs: positiveInteger(t3.timeoutMs, fallback.t3.timeoutMs),
     },
   };
 }

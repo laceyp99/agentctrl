@@ -1,114 +1,71 @@
-export const REASONING_LEVELS = ["low", "medium", "high", "xhigh"] as const;
-export type ReasoningLevel = (typeof REASONING_LEVELS)[number];
-export type ReasoningDirection = "up" | "down";
-export type ExecutionMode = "standard";
+export const REASONING_ACTIONS = ["get", "up", "down", "press"] as const;
+export type ReasoningAction = (typeof REASONING_ACTIONS)[number];
 
-export const DEFAULT_REASONING_LEVEL: ReasoningLevel = "medium";
-export const OPENAI_EXECUTION_MODE: ExecutionMode = "standard";
-export const FAST_MODE_ALLOWED = false;
-
-export interface ProviderOptionSelection {
-  readonly id: string;
-  readonly value: string | boolean;
+/** What T3's composer model picker shows, read back after any change. */
+export interface ComposerReasoning {
+  readonly model: string;
+  /** The level label T3 shows, such as `Medium` or `Extra High`; null when the model has none. */
+  readonly level: string | null;
+  /** Every level the current model offers, in picker order. Only known after a change. */
+  readonly levels: readonly string[] | null;
+  readonly fastMode: "standard" | "fast" | null;
 }
 
 export interface ReasoningResult {
-  readonly requested: ReasoningLevel;
+  readonly action: ReasoningAction;
+  readonly model: string | null;
+  readonly effective: string | null;
   readonly display: string;
-  readonly executionMode: ExecutionMode;
-  readonly fastModeAllowed: false;
-  readonly effective: ReasoningLevel | null;
-  readonly supported: readonly ReasoningLevel[];
-  readonly verified: boolean;
-  readonly outcome: "applied" | "clamped" | "rejected";
+  readonly levels: readonly string[] | null;
+  readonly fastMode: "standard" | "fast" | null;
+  readonly outcome: "applied" | "unchanged" | "rejected";
   readonly message: string;
 }
 
-const REASONING_DISPLAY: Record<ReasoningLevel, string> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-  xhigh: "XHigh",
-};
-
-export function isReasoningLevel(value: string): value is ReasoningLevel {
-  return (REASONING_LEVELS as readonly string[]).includes(value);
+export function isReasoningAction(value: string): value is ReasoningAction {
+  return (REASONING_ACTIONS as readonly string[]).includes(value);
 }
 
-export function stepReasoning(
-  current: ReasoningLevel | null | undefined,
-  direction: ReasoningDirection,
-): ReasoningLevel {
-  const start = current ?? DEFAULT_REASONING_LEVEL;
-  const index = REASONING_LEVELS.indexOf(start);
-  const delta = direction === "up" ? 1 : -1;
-  const nextIndex = Math.min(REASONING_LEVELS.length - 1, Math.max(0, index + delta));
-  return REASONING_LEVELS[nextIndex] ?? DEFAULT_REASONING_LEVEL;
-}
-
-export function dialPressReasoningRequest(): ReasoningLevel {
-  return DEFAULT_REASONING_LEVEL;
-}
-
-export function finalizeReasoningResult(input: {
-  readonly requested: ReasoningLevel;
-  readonly supported: readonly ReasoningLevel[];
-  readonly effective?: ReasoningLevel | null;
-  readonly verified?: boolean;
-}): ReasoningResult {
-  const effective = input.effective ?? null;
-  const verified = input.verified === true;
-  const supported = [...input.supported];
-
-  if (!supported.includes(input.requested) && effective === null) {
+export function reasoningResult(
+  action: ReasoningAction,
+  before: ComposerReasoning | null,
+  after: ComposerReasoning | null,
+): ReasoningResult {
+  if (!after) {
     return {
-      requested: input.requested,
-      display: REASONING_DISPLAY[input.requested],
-      executionMode: OPENAI_EXECUTION_MODE,
-      fastModeAllowed: false,
-      effective,
-      supported,
-      verified: false,
+      action,
+      model: null,
+      effective: null,
+      display: "Unknown",
+      levels: null,
+      fastMode: null,
       outcome: "rejected",
-      message: `${REASONING_DISPLAY[input.requested]} is not supported by the active adapter.`,
+      message: "No T3 composer model picker is visible.",
     };
   }
-
-  if (effective !== input.requested) {
+  if (after.level === null) {
     return {
-      requested: input.requested,
-      display: REASONING_DISPLAY[input.requested],
-      executionMode: OPENAI_EXECUTION_MODE,
-      fastModeAllowed: false,
-      effective,
-      supported,
-      verified,
-      outcome: effective === null ? "rejected" : "clamped",
-      message:
-        effective === null
-          ? "The adapter did not report an effective reasoning level."
-          : `Requested ${REASONING_DISPLAY[input.requested]}; adapter applied ${REASONING_DISPLAY[effective]}.`,
+      action,
+      model: after.model,
+      effective: null,
+      display: "N/A",
+      levels: after.levels,
+      fastMode: after.fastMode,
+      outcome: "rejected",
+      message: `${after.model} has no reasoning levels.`,
     };
   }
-
+  const changed = action !== "get" && before?.level !== after.level;
   return {
-    requested: input.requested,
-    display: REASONING_DISPLAY[input.requested],
-    executionMode: OPENAI_EXECUTION_MODE,
-    fastModeAllowed: false,
-    effective,
-    supported,
-    verified,
-    outcome: "applied",
-    message: `${REASONING_DISPLAY[input.requested]} reasoning applied.`,
+    action,
+    model: after.model,
+    effective: after.level,
+    display: after.level,
+    levels: after.levels,
+    fastMode: after.fastMode,
+    outcome: action === "get" || changed ? "applied" : "unchanged",
+    message: changed
+      ? `${after.model} reasoning is now ${after.level}.`
+      : `${after.model} reasoning is ${after.level}.`,
   };
-}
-
-export function enforceStandardExecutionOptions(
-  options: readonly ProviderOptionSelection[] | undefined,
-): readonly ProviderOptionSelection[] {
-  const retained = (options ?? []).filter(
-    (option) => option.id !== "serviceTier" && option.id !== "fastMode",
-  );
-  return [...retained, { id: "serviceTier", value: "default" }];
 }

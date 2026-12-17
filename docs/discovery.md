@@ -1,75 +1,62 @@
-# Installed environment and adapter discovery
+# T3 interface discovery
 
-Discovery date: 2026-07-17
+Discovery date: 2026-12-17
 
-This document records the installed interfaces that `agentctl` targets. It intentionally uses
-portable paths and omits credentials, prompt text, and session titles.
+This records the installed T3 interfaces `agentctl` depends on, so the next T3 change is quick to
+diagnose. It omits credentials, prompt text, and thread titles.
 
-## Host
+## T3 Code Nightly 0.1.17
 
-- Windows 11 Home, build 26200, x64.
-- Windows PowerShell 5.1 is available. PowerShell 7 is not on `PATH`.
-- Windows Terminal 1.24.11911.0 is installed. Its default profile is Windows PowerShell.
-- VS Code 1.129.0 is installed and `code.cmd` is on `PATH`.
-- Elgato Stream Deck 7.4.2.22730 is installed. The connected Stream Deck+ reports a 4 x 2 key
-  layout.
-- The current PowerShell user profile files do not exist, so the bridge must not depend on profile
-  aliases or activation scripts.
+- Installed per user as `%LOCALAPPDATA%\Programs\t3code\T3 Code (Nightly).exe`; the Windows process
+  name is `T3 Code (Nightly)`.
+- The server CLI lives in `resources\server.asar\apps\server\dist\bin.mjs` and runs under the app's
+  Electron binary with `ELECTRON_RUN_AS_NODE=1`.
+- The running server advertises itself in `%USERPROFILE%\.t3\userdata\server-runtime.json`.
+- `GET /.well-known/t3/environment` needs no token and reports `serverVersion` and
+  `orchestrationProtocolVersion` (2 at discovery). `agentctl doctor` warns when the protocol changes.
 
-## Pi 0.80.3
+### Authorization
 
-- Command: `pi.cmd`, installed from `@earendil-works/pi-coding-agent`.
-- Persistent sessions are JSONL files below `%USERPROFILE%\.pi\agent\sessions`.
-- Session headers contain a stable UUID and working directory. Entries expose model, reasoning,
-  timestamps, messages, and session names without requiring terminal scraping.
-- The extension API exposes `session_start`, `session_shutdown`, `agent_start`, `agent_end`, model
-  and thinking-level events, `getThinkingLevel()`, and `setThinkingLevel()`.
-- Pi may clamp unsupported thinking levels. The bridge must read the effective value after a set
-  and return a structured `clamped` result instead of claiming the requested value was applied.
-- RPC mode is a stable JSONL interface, but it applies to bridge-owned RPC processes. The first
-  release observes user-started interactive sessions instead.
+`t3 auth session issue` issues bearer tokens. Its default scopes include filesystem, terminal, and
+settings writes, so `agentctl authorize t3` passes `--scope orchestration:read --scope
+orchestration:operate` explicitly. Revoked tokens return `401` with `session_revoked`.
 
-### Attach design
+### Reading threads
 
-The bundled Pi extension publishes a redacted heartbeat for each live process and accepts local
-commands over a per-process named pipe. It also assigns the Windows Terminal tab a unique,
-non-secret title marker. `agentctl` maps the heartbeat to the existing tab and selects that tab via
-Windows UI Automation. No tab position or mouse coordinate is stored.
+- `GET /api/orchestration/shell?omitOlderSettled=true&omitIdleSubagents=true` returns all projects
+  and threads. It requires the `x-t3-orchestration-protocol: 2` header and answers `400` without it.
+  At discovery it returned about 1.6 MB for 674 threads in roughly 300 to 400 ms; agentctl caches it
+  for two seconds.
+- Thread fields used: `status`, `pendingRuntimeRequest`, `hasActionableProposedPlan`,
+  `lastErrorClass`, `usageLimitResetAt`, `settledOverride`, `settledAt`, `snoozedUntil`, `pinnedAt`,
+  `lineage.parentThreadId`, `worktreePath`, `providerInstanceId`, `updatedAt`.
+- The old `GET /api/orchestration/snapshot` and `POST /api/orchestration/dispatch` routes are gone.
+  T3 answers unknown routes with its web page (`200 text/html`), so the client treats any non-JSON
+  answer as a moved route. Writes now go over T3's WebSocket RPC; agentctl does not use them.
 
-Historical sessions remain discoverable from JSONL when no heartbeat exists, but they cannot be
-mistaken for verified live sessions.
+### Desktop window
 
-## T3 Code Alpha 0.0.28
+- Thread links (`t3-thread://v2/<environment>/<thread>`) exist, but the desktop app only forwards
+  launch URLs for backend pairing, files, and web previews. There is no thread deep link, and
+  `Ctrl+1` through `Ctrl+9` follow a sidebar order (pins, groups, manual reordering) that the API
+  does not expose. agentctl clicks sidebar rows instead.
+- Chromium exposes the window to UI Automation once a client asks. Useful elements:
+  - Sidebar rows: `Button` named `<thread title>, <project title>` with the Invoke pattern.
+  - Sidebar groups: `Button` named like `Working 2` or `Settled 695` with ExpandCollapse.
+  - Composer model picker: `Button` named `<model>, <level>` (Codex appends ` · Standard` or
+    ` · Fast`) with ExpandCollapse. Expanded, it contains a `Group` named `Reasoning` of
+    `RadioButton`s (the default is named like `Medium Default`) and a `Fast Mode` group with
+    `Standard` and `Fast`. Codex also lists a lowercase `persistent` entry, which agentctl skips.
+- `Ctrl+N` (`chat.new`) starts a new thread when the terminal does not have focus.
 
-- Installed build: 0.0.28, commit `fda6486233e0`.
-- The desktop process starts a local provider-aware server. The current instance advertises itself
-  through `%USERPROFILE%\.t3\userdata\server-runtime.json` and the environment descriptor endpoint.
-- Stable authenticated endpoints:
-  - `GET /api/orchestration/snapshot`
-  - `POST /api/orchestration/dispatch`
-- Standard client scopes include orchestration read and operate permissions. `agentctl` uses a
-  scoped bearer token and never reads T3 signing secrets or browser credentials.
-- The snapshot contains projects, workspace roots, threads, provider instance identity, model
-  selections, worktree paths, latest turns, pending approvals, pending user input, session status,
-  and errors.
-- Codex reasoning is model option `reasoningEffort`. OpenAI execution speed is the independent
-  `serviceTier` option. `agentctl` always writes `serviceTier: "default"` when it changes a Codex
-  model selection, preventing Fast mode from being inherited accidentally.
-- T3 exposes explicit approval and user-input signals. Provider errors, rate limits, and outages
-  remain blocked/error states.
-- T3 registers the `t3code:` protocol, but this build's second-instance handler only reveals the
-  existing window; it does not navigate to a supplied thread route.
-- T3 provides configurable `thread.jump.1` through `thread.jump.9` commands. Exact thread opening
-  uses the configured shortcut only when the target is in the current visible-sidebar order.
-  Targets outside that stable surface return a typed degraded-capability error.
+### Provider reasoning options (for reference)
 
-## Claude Code 2.1.114
+Stored in each thread's `modelSelection.options`: Codex `reasoningEffort`, Claude `effort`, Pi
+`thinking`, OpenCode `variant`. agentctl reads levels from the picker instead, so it does not
+depend on these names.
 
-`claude.exe` is on `PATH`. Claude support remains deliberately minimal until Pi and T3 behavior is
-stable: process detection, focus, recent session listing when locally observable, and new-session
-launch. Unsupported reasoning or exact reopen operations report their limitations.
+## Known limit
 
-## Stream Deck boundary
-
-The profile/plugin calls only stable `agentctl` commands. Application paths, workspace paths,
-terminal identifiers, secrets, and coordinates remain in bridge discovery or configuration.
+The T3 window can show threads from other backends. agentctl lists only threads from the local
+server in `server-runtime.json`; a key for a thread the window is not showing reports
+`not-in-sidebar`.

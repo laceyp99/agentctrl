@@ -3,24 +3,23 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { AgentctlError } from "../core/errors.js";
-import type { ReasoningLevel } from "../core/reasoning.js";
+import type { ComposerReasoning } from "../core/reasoning.js";
 import { nullLogger, type Logger } from "../logging.js";
 import type { CommandRunner } from "./process.js";
 
-export interface T3UiReasoningState {
-  readonly title: string;
-  readonly reasoning: ReasoningLevel | null;
-  readonly executionMode: "standard" | "fast" | null;
+export type ComposerAction = "read" | "up" | "down" | "default";
+
+export interface OpenThreadResult {
+  readonly opened: boolean;
+  readonly reason: "no-window" | "not-in-sidebar" | "ambiguous" | null;
 }
 
 export interface WindowsPlatform {
   focusProcess(processName: string, shortcut?: string): Promise<boolean>;
-  focusTerminalTab(marker: string): Promise<boolean>;
-  sendShortcut(shortcut: string): Promise<void>;
+  openT3Thread(processName: string, title: string, project: string): Promise<OpenThreadResult>;
+  t3Reasoning(processName: string, action: ComposerAction): Promise<ComposerReasoning | null>;
   openWorkspace(path: string, editorCommand: string, editorArguments: readonly string[]): void;
   commandExists(command: string): Promise<boolean>;
-  readT3Reasoning(): Promise<T3UiReasoningState | null>;
-  setT3Reasoning(level: ReasoningLevel): Promise<T3UiReasoningState | null>;
 }
 
 export class NativeWindowsPlatform implements WindowsPlatform {
@@ -37,24 +36,32 @@ export class NativeWindowsPlatform implements WindowsPlatform {
   }
 
   async focusProcess(processName: string, shortcut?: string): Promise<boolean> {
-    return this.#booleanScript("focus-process.ps1", [
+    const result = await this.#runScript("focus-process.ps1", [
       "-ProcessName", processName,
       ...(shortcut ? ["-Shortcut", shortcut] : []),
     ]);
+    return result.exitCode === 0 && result.stdout.trim().toLowerCase() === "true";
   }
 
-  async focusTerminalTab(marker: string): Promise<boolean> {
-    return this.#booleanScript("focus-terminal-tab.ps1", ["-Marker", marker]);
-  }
-
-  async sendShortcut(shortcut: string): Promise<void> {
-    const result = await this.#runScript("send-shortcut.ps1", ["-Shortcut", shortcut]);
-    if (result.exitCode !== 0) {
-      throw new AgentctlError("EXTERNAL_FAILURE", "Windows could not send the configured shortcut.", {
-        shortcut,
-        stderr: result.stderr.trim(),
-      });
+  async openT3Thread(processName: string, title: string, project: string): Promise<OpenThreadResult> {
+    const value = await this.#jsonScript("open-t3-thread.ps1", [
+      "-ProcessName", processName,
+      "-TitleBase64", Buffer.from(title, "utf8").toString("base64"),
+      "-ProjectBase64", Buffer.from(project, "utf8").toString("base64"),
+    ]);
+    if (!isOpenThreadResult(value)) {
+      throw new AgentctlError("EXTERNAL_FAILURE", "The T3 sidebar helper returned an unexpected result.");
     }
+    return { opened: value.opened, reason: value.reason || null };
+  }
+
+  async t3Reasoning(processName: string, action: ComposerAction): Promise<ComposerReasoning | null> {
+    const value = await this.#jsonScript("t3-reasoning.ps1", ["-ProcessName", processName, "-Action", action]);
+    if (value === null) return null;
+    if (!isComposerReasoning(value)) {
+      throw new AgentctlError("EXTERNAL_FAILURE", "T3 returned an unexpected composer reasoning state.");
+    }
+    return value;
   }
 
   openWorkspace(path: string, editorCommand: string, editorArguments: readonly string[]): void {
@@ -66,34 +73,18 @@ export class NativeWindowsPlatform implements WindowsPlatform {
     return result.exitCode === 0 && result.stdout.trim().length > 0;
   }
 
-  async readT3Reasoning(): Promise<T3UiReasoningState | null> {
-    return this.#t3ReasoningScript("read-t3-reasoning.ps1", []);
-  }
-
-  async setT3Reasoning(level: ReasoningLevel): Promise<T3UiReasoningState | null> {
-    return this.#t3ReasoningScript("set-t3-reasoning.ps1", ["-Level", level]);
-  }
-
-  async #t3ReasoningScript(name: string, arguments_: readonly string[]): Promise<T3UiReasoningState | null> {
+  async #jsonScript(name: string, arguments_: readonly string[]): Promise<unknown> {
     const result = await this.#runScript(name, arguments_);
     if (result.exitCode !== 0) {
-      throw new AgentctlError("EXTERNAL_FAILURE", "Windows could not inspect T3's foreground reasoning control.", {
-        stderr: result.stderr.trim(),
+      throw new AgentctlError("EXTERNAL_FAILURE", `Windows helper '${name}' failed.`, {
+        stderr: result.stderr.trim().slice(0, 500),
       });
     }
     try {
-      const value = JSON.parse(result.stdout.trim()) as unknown;
-      if (value === null) return null;
-      if (isT3UiReasoningState(value)) return value;
+      return JSON.parse(result.stdout.trim()) as unknown;
     } catch (error) {
-      throw new AgentctlError("EXTERNAL_FAILURE", "T3 returned invalid foreground reasoning state.", {}, { cause: error });
+      throw new AgentctlError("EXTERNAL_FAILURE", `Windows helper '${name}' returned invalid JSON.`, {}, { cause: error });
     }
-    throw new AgentctlError("EXTERNAL_FAILURE", "T3 returned invalid foreground reasoning state.");
-  }
-
-  async #booleanScript(name: string, arguments_: readonly string[]): Promise<boolean> {
-    const result = await this.#runScript(name, arguments_);
-    return result.exitCode === 0 && result.stdout.trim().toLowerCase() === "true";
   }
 
   async #runScript(name: string, arguments_: readonly string[]) {
@@ -107,7 +98,7 @@ export class NativeWindowsPlatform implements WindowsPlatform {
     const result = await this.#runner.run("powershell.exe", [
       "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
       ...arguments_,
-    ], { timeoutMs: 5_000 });
+    ], { timeoutMs: 8_000 });
     const durationMs = performance.now() - startedAt;
     if (durationMs >= 250) {
       this.#logger.info("Windows helper completed.", {
@@ -120,10 +111,18 @@ export class NativeWindowsPlatform implements WindowsPlatform {
   }
 }
 
-function isT3UiReasoningState(value: unknown): value is T3UiReasoningState {
+function isOpenThreadResult(value: unknown): value is { readonly opened: boolean; readonly reason: OpenThreadResult["reason"] | "" } {
   if (!value || typeof value !== "object") return false;
-  const state = value as Record<string, unknown>;
-  return typeof state.title === "string"
-    && (state.reasoning === null || ["low", "medium", "high", "xhigh"].includes(String(state.reasoning)))
-    && (state.executionMode === null || ["standard", "fast"].includes(String(state.executionMode)));
+  const item = value as Record<string, unknown>;
+  return typeof item.opened === "boolean"
+    && (item.reason === null || item.reason === "" || ["no-window", "not-in-sidebar", "ambiguous"].includes(String(item.reason)));
+}
+
+function isComposerReasoning(value: unknown): value is ComposerReasoning {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  return typeof item.model === "string"
+    && (item.level === null || typeof item.level === "string")
+    && (item.levels === null || (Array.isArray(item.levels) && item.levels.every((level) => typeof level === "string")))
+    && (item.fastMode === null || item.fastMode === "standard" || item.fastMode === "fast");
 }

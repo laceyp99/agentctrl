@@ -1,7 +1,21 @@
 import { readFile } from "node:fs/promises";
 
+import type { AgentctlConfig, AgentctlPaths } from "../config.js";
 import { AgentctlError } from "../core/errors.js";
-import type { AdapterContext } from "./types.js";
+import type { Logger } from "../logging.js";
+
+export interface T3Context {
+  readonly config: AgentctlConfig;
+  readonly paths: AgentctlPaths;
+  readonly logger: Logger;
+  readonly signal: AbortSignal;
+}
+
+/** The orchestration protocol this client speaks; T3 rejects other versions. */
+export const T3_ORCHESTRATION_PROTOCOL = 2;
+const PROTOCOL_HEADER = "x-t3-orchestration-protocol";
+const SHELL_PATH = "/api/orchestration/shell?omitOlderSettled=true&omitIdleSubagents=true";
+export const T3_SHELL_CACHE_MS = 2_000;
 
 export interface T3RuntimeState {
   readonly version: 1;
@@ -9,6 +23,7 @@ export interface T3RuntimeState {
   readonly port: number;
   readonly origin: string;
   readonly startedAt: string;
+  readonly serverVersion?: string;
 }
 
 export interface T3ProviderOption {
@@ -16,122 +31,89 @@ export interface T3ProviderOption {
   readonly value: string | boolean;
 }
 
-export interface T3ModelSelection {
-  readonly instanceId: string;
-  readonly model: string;
-  readonly options?: readonly T3ProviderOption[];
-}
-
 export interface T3Project {
   readonly id: string;
   readonly title: string;
-  readonly workspaceRoot: string;
+  readonly workspaceRoot: string | null;
   readonly repositoryIdentity?: { readonly rootPath?: string } | null;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-  readonly deletedAt: string | null;
+  readonly archivedAt?: string | null;
 }
 
-export interface T3Activity {
-  readonly id: string;
-  readonly tone: "info" | "tool" | "approval" | "error";
-  readonly kind: string;
-  readonly summary: string;
-  readonly payload: unknown;
-  readonly turnId: string | null;
-  readonly createdAt: string;
-}
-
-export interface T3Thread {
+/** The subset of T3's shell thread that agentctl reads. */
+export interface T3ShellThread {
   readonly id: string;
   readonly projectId: string;
   readonly title: string;
-  readonly modelSelection: T3ModelSelection;
-  readonly branch: string | null;
+  readonly providerInstanceId: string;
+  readonly modelSelection: { readonly instanceId: string; readonly model: string; readonly options?: readonly T3ProviderOption[] };
   readonly worktreePath: string | null;
-  readonly latestTurn: {
-    readonly turnId: string;
-    readonly state: "running" | "interrupted" | "completed" | "error";
-    readonly requestedAt: string;
-    readonly startedAt: string | null;
-    readonly completedAt: string | null;
-  } | null;
-  readonly createdAt: string;
+  readonly lineage?: { readonly parentThreadId: string | null } | null;
+  readonly status: string;
+  readonly lastErrorClass: string | null;
+  readonly usageLimitResetAt: string | null;
+  readonly pendingRuntimeRequest: unknown;
+  readonly hasActionableProposedPlan: boolean;
   readonly updatedAt: string;
   readonly archivedAt: string | null;
   readonly deletedAt: string | null;
-  readonly activities: readonly T3Activity[];
-  readonly proposedPlans?: readonly {
-    readonly turnId: string;
-    readonly implementedAt: string | null;
-    readonly updatedAt: string;
-  }[];
-  readonly session: {
-    readonly status: "starting" | "running" | "idle" | "ready" | "error" | "interrupted" | "stopped";
-    readonly providerName: string;
-    readonly lastError: unknown;
-    readonly updatedAt: string;
-  } | null;
+  readonly settledOverride: "settled" | "unsettled" | null;
+  readonly settledAt: string | null;
+  readonly snoozedUntil: string | null;
+  readonly pinnedAt: string | null;
 }
 
-export interface T3Snapshot {
+export interface T3Shell {
+  readonly schemaVersion: number;
   readonly snapshotSequence: number;
   readonly projects: readonly T3Project[];
-  readonly threads: readonly T3Thread[];
-  readonly updatedAt: string;
+  readonly threads: readonly T3ShellThread[];
 }
 
-export const T3_SNAPSHOT_CACHE_MS = 5_000;
+export interface T3EnvironmentDescriptor {
+  readonly serverVersion: string;
+  readonly orchestrationProtocolVersion: number;
+}
 
 interface AgentctlSecrets {
-  readonly schemaVersion?: 1;
   readonly t3BearerToken?: string;
 }
 
 export class T3Client {
-  #snapshotCache: { readonly value: T3Snapshot; readonly expiresAt: number } | null = null;
-  #snapshotInFlight: Promise<T3Snapshot> | null = null;
-  #snapshotGeneration = 0;
+  #cache: { readonly value: T3Shell; readonly expiresAt: number } | null = null;
+  #inFlight: Promise<T3Shell> | null = null;
 
-  async snapshot(context: AdapterContext, options: { readonly fresh?: boolean } = {}): Promise<T3Snapshot> {
-    if (!options.fresh && this.#snapshotCache && this.#snapshotCache.expiresAt > Date.now()) {
-      return this.#snapshotCache.value;
-    }
-    if (!options.fresh && this.#snapshotInFlight) return this.#snapshotInFlight;
-    const generation = this.#snapshotGeneration;
-    const request = this.#request<T3Snapshot>(context, "/api/orchestration/snapshot").then((value) => {
-      if (generation === this.#snapshotGeneration) {
-        this.#snapshotCache = { value, expiresAt: Date.now() + T3_SNAPSHOT_CACHE_MS };
+  /** All projects and threads, shared across callers for a couple of seconds. */
+  async shell(context: T3Context): Promise<T3Shell> {
+    if (this.#cache && this.#cache.expiresAt > Date.now()) return this.#cache.value;
+    if (this.#inFlight) return this.#inFlight;
+    const request = this.#request<T3Shell>(context, SHELL_PATH, true).then((value) => {
+      if (!Array.isArray(value.threads) || !Array.isArray(value.projects)) {
+        throw new AgentctlError("EXTERNAL_FAILURE", "T3 returned an orchestration shell agentctl does not recognize.");
       }
+      this.#cache = { value, expiresAt: Date.now() + T3_SHELL_CACHE_MS };
       return value;
     });
-    if (!options.fresh) this.#snapshotInFlight = request;
+    this.#inFlight = request;
     try {
       return await request;
     } finally {
-      if (this.#snapshotInFlight === request) this.#snapshotInFlight = null;
+      if (this.#inFlight === request) this.#inFlight = null;
     }
   }
 
-  async dispatch(command: Readonly<Record<string, unknown>>, context: AdapterContext): Promise<{ readonly sequence: number }> {
-    const result = await this.#request<{ readonly sequence: number }>(context, "/api/orchestration/dispatch", {
-      method: "POST",
-      body: JSON.stringify(command),
-    });
-    this.#snapshotGeneration += 1;
-    this.#snapshotCache = null;
-    this.#snapshotInFlight = null;
-    return result;
+  /** Public descriptor; needs no token. */
+  async environment(context: T3Context): Promise<T3EnvironmentDescriptor> {
+    return this.#request<T3EnvironmentDescriptor>(context, "/.well-known/t3/environment", false);
   }
 
-  async runtime(context: AdapterContext): Promise<T3RuntimeState> {
+  async runtime(context: T3Context): Promise<T3RuntimeState> {
     let value: unknown;
     try {
-      value = JSON.parse(await readFile(context.config.adapters.t3.runtimeFile, "utf8")) as unknown;
+      value = JSON.parse(await readFile(context.config.t3.runtimeFile, "utf8")) as unknown;
     } catch (error) {
       if (isNodeError(error) && error.code === "ENOENT") {
         throw new AgentctlError("UNAVAILABLE", "T3 Code is not publishing a server runtime.", {
-          path: context.config.adapters.t3.runtimeFile,
+          path: context.config.t3.runtimeFile,
         });
       }
       throw new AgentctlError("EXTERNAL_FAILURE", "Could not read the T3 server runtime.", {}, { cause: error });
@@ -151,64 +133,55 @@ export class T3Client {
     return value;
   }
 
-  async #request<T>(
-    context: AdapterContext,
-    path: string,
-    init: { readonly method?: string; readonly body?: string } = {},
-  ): Promise<T> {
+  async #request<T>(context: T3Context, path: string, authenticated: boolean): Promise<T> {
     const startedAt = performance.now();
     const runtime = await this.runtime(context);
-    const token = await loadT3Token(context);
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (authenticated) {
+      headers.Authorization = `Bearer ${await loadT3Token(context)}`;
+      headers[PROTOCOL_HEADER] = String(T3_ORCHESTRATION_PROTOCOL);
+    }
     let response: Response;
     try {
-      response = await fetch(new URL(path, runtime.origin), {
-        method: init.method ?? "GET",
-        ...(init.body ? { body: init.body } : {}),
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${token}`,
-          ...(init.body ? { "Content-Type": "application/json" } : {}),
-        },
-        signal: context.signal,
-      });
+      response = await fetch(new URL(path, runtime.origin), { headers, signal: context.signal });
     } catch (error) {
-      logSlowT3Request(context, path, startedAt);
       if (context.signal.aborted) throw new AgentctlError("TIMEOUT", "The T3 request was cancelled.");
       throw new AgentctlError("UNAVAILABLE", "Could not connect to the local T3 server.", {}, { cause: error });
+    } finally {
+      logSlowT3Request(context, path, startedAt);
     }
     if (response.status === 401 || response.status === 403) {
-      logSlowT3Request(context, path, startedAt);
-      throw new AgentctlError("AUTH_REQUIRED", "T3 rejected the agentctl bearer session.", {
+      throw new AgentctlError("AUTH_REQUIRED", "T3 rejected the agentctl token. Run 'agentctl authorize t3'.", {
         status: response.status,
       });
     }
     if (!response.ok) {
-      logSlowT3Request(context, path, startedAt);
-      throw new AgentctlError("EXTERNAL_FAILURE", "The T3 orchestration API rejected the request.", {
+      throw new AgentctlError("EXTERNAL_FAILURE", "The T3 API rejected the request; T3 may have changed its API.", {
+        path,
         status: response.status,
       });
     }
+    // T3 answers unknown routes with its web page, so a non-JSON reply means the route moved.
+    if (!response.headers.get("content-type")?.includes("application/json")) {
+      throw new AgentctlError("EXTERNAL_FAILURE", "T3 answered with a web page instead of data; T3 may have changed its API.", {
+        path,
+      });
+    }
     try {
-      const value = await response.json() as T;
-      logSlowT3Request(context, path, startedAt);
-      return value;
+      return await response.json() as T;
     } catch (error) {
-      logSlowT3Request(context, path, startedAt);
-      throw new AgentctlError("EXTERNAL_FAILURE", "T3 returned invalid orchestration data.", {}, { cause: error });
+      throw new AgentctlError("EXTERNAL_FAILURE", "T3 returned invalid JSON.", { path }, { cause: error });
     }
   }
 }
 
-function logSlowT3Request(context: AdapterContext, path: string, startedAt: number): void {
+function logSlowT3Request(context: T3Context, path: string, startedAt: number): void {
   const durationMs = performance.now() - startedAt;
   if (durationMs < 250) return;
-  context.logger.info("T3 orchestration request completed.", {
-    path,
-    durationMs: Math.round(durationMs),
-  });
+  context.logger.info("T3 request completed.", { path, durationMs: Math.round(durationMs) });
 }
 
-export async function loadT3Token(context: AdapterContext): Promise<string> {
+export async function loadT3Token(context: T3Context): Promise<string> {
   const environmentToken = process.env.AGENTCTL_T3_TOKEN?.trim();
   if (environmentToken) return environmentToken;
   let value: AgentctlSecrets;
@@ -216,14 +189,14 @@ export async function loadT3Token(context: AdapterContext): Promise<string> {
     value = JSON.parse(await readFile(context.paths.secretFile, "utf8")) as AgentctlSecrets;
   } catch (error) {
     if (isNodeError(error) && error.code === "ENOENT") {
-      throw new AgentctlError("AUTH_REQUIRED", "T3 authorization is not configured for agentctl.", {
+      throw new AgentctlError("AUTH_REQUIRED", "T3 authorization is not configured. Run 'agentctl authorize t3'.", {
         secretFile: context.paths.secretFile,
       });
     }
     throw new AgentctlError("CONFIGURATION", "Could not read agentctl secrets.", {}, { cause: error });
   }
   const token = value.t3BearerToken?.trim();
-  if (!token) throw new AgentctlError("AUTH_REQUIRED", "The agentctl T3 bearer token is missing.");
+  if (!token) throw new AgentctlError("AUTH_REQUIRED", "The agentctl T3 token is missing. Run 'agentctl authorize t3'.");
   return token;
 }
 

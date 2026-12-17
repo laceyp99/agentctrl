@@ -40,7 +40,7 @@ export async function authorizeT3(options: {
       installation,
     }, { cause: error });
   }
-  const baseDirectory = dirname(dirname(options.config.adapters.t3.runtimeFile));
+  const baseDirectory = dirname(dirname(options.config.t3.runtimeFile));
   const result = await options.runner.run(electron, [
     serverEntry,
     "auth", "session", "issue",

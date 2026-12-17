@@ -4,46 +4,26 @@ import test from "node:test";
 import { resolveWorkspaceContext } from "../dist/core/workspace.js";
 import { session } from "./fixtures.mjs";
 
-test("workspace context prefers last selected, focused harness, then top ranked", () => {
+test("workspace context prefers the last pressed session, then the top-ranked one", () => {
   const sessions = [
-    session({ id: "top", harness: "pi", cwd: "C:\\top" }),
-    session({ id: "focused", harness: "t3", cwd: "C:\\focused" }),
-    session({ id: "selected", harness: "claude", cwd: "C:\\selected" }),
+    session({ id: "top", workspaceRoot: "C:\\top" }),
+    session({ id: "pressed", workspaceRoot: "C:\\pressed" }),
   ];
+  assert.equal(resolveWorkspaceContext({ sessions, lastSelectedSessionId: "pressed" }).path, "C:\\pressed");
+  const fallback = resolveWorkspaceContext({ sessions, lastSelectedSessionId: "gone" });
+  assert.deepEqual([fallback.path, fallback.source], ["C:\\top", "top-ranked"]);
+});
 
-  assert.equal(
-    resolveWorkspaceContext({
-      sessions,
-      lastSelectedSessionId: "selected",
-      focusedHarness: "t3",
-    }).session.id,
-    "selected",
+test("workspace path prefers the thread worktree over the project folder", () => {
+  const resolved = resolveWorkspaceContext({
+    sessions: [session({ worktreePath: "C:\\worktree", workspaceRoot: "C:\\repo" })],
+  });
+  assert.deepEqual([resolved.path, resolved.kind], ["C:\\worktree", "worktree"]);
+});
+
+test("workspace resolution fails clearly when no session has a folder", () => {
+  assert.throws(
+    () => resolveWorkspaceContext({ sessions: [session({ workspaceRoot: null })] }),
+    (error) => error.code === "NOT_FOUND",
   );
-  assert.equal(resolveWorkspaceContext({ sessions, focusedHarness: "t3" }).session.id, "focused");
-  assert.equal(resolveWorkspaceContext({ sessions }).session.id, "top");
-});
-
-test("workspace path prefers worktree, cwd, then repository root", () => {
-  const resolved = resolveWorkspaceContext({
-    sessions: [
-      session({
-        worktreePath: "C:\\repo-wt",
-        cwd: "C:\\repo-wt\\nested",
-        repositoryRoot: "C:\\repo",
-      }),
-    ],
-  });
-  assert.equal(resolved.path, "C:\\repo-wt");
-  assert.equal(resolved.kind, "worktree");
-});
-
-test("workspace resolution ignores stale selected sessions without a target", () => {
-  const resolved = resolveWorkspaceContext({
-    sessions: [
-      session({ id: "stale", worktreePath: null, cwd: null, repositoryRoot: null }),
-      session({ id: "fallback", cwd: "C:\\fallback" }),
-    ],
-    lastSelectedSessionId: "stale",
-  });
-  assert.equal(resolved.session.id, "fallback");
 });

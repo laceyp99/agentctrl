@@ -2,7 +2,7 @@
   "name": "agentctl",
   "version": "0.1.0",
   "private": true,
-  "description": "Local Stream Deck bridge for coding-agent harnesses",
+  "description": "Local Stream Deck bridge for T3 Code",
   "type": "module",
   "bin": {
     "agentctl": "./dist/cli.js"

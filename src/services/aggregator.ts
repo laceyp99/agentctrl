@@ -1,24 +1,24 @@
 import type { AgentctlConfig, AgentctlPaths } from "../config.js";
 import { AgentctlError } from "../core/errors.js";
-import { rankSessions } from "../core/ranking.js";
-import type { NormalizedSession } from "../core/session.js";
-import type { AdapterFailure } from "../adapters/types.js";
-import type { AdapterRegistry } from "../adapters/registry.js";
+import { rankSessions, SESSION_SLOT_COUNT } from "../core/ranking.js";
+import type { Session } from "../core/session.js";
+import { runWithTimeout } from "../core/timeout.js";
+import type { T3Adapter } from "../adapters/t3.js";
 import type { Logger } from "../logging.js";
 import type { ControllerState, StateStore } from "../state.js";
 
 const SLOT_CACHE_MAX_AGE_MS = 5_000;
 
 export interface AggregatedSessions {
-  readonly slots: readonly NormalizedSession[];
-  readonly all: readonly NormalizedSession[];
-  readonly failures: readonly AdapterFailure[];
+  readonly slots: readonly Session[];
+  readonly all: readonly Session[];
   readonly state: ControllerState;
   readonly refreshedAt: string;
 }
 
+/** Ranks T3 sessions and keeps the four key assignments stable between refreshes. */
 export class SessionAggregator {
-  readonly #registry: AdapterRegistry;
+  readonly #adapter: T3Adapter;
   readonly #stateStore: StateStore;
   readonly #config: AgentctlConfig;
   readonly #paths: AgentctlPaths;
@@ -27,13 +27,13 @@ export class SessionAggregator {
   #refreshInFlight: Promise<AggregatedSessions> | null = null;
 
   constructor(options: {
-    readonly registry: AdapterRegistry;
+    readonly adapter: T3Adapter;
     readonly stateStore: StateStore;
     readonly config: AgentctlConfig;
     readonly paths: AgentctlPaths;
     readonly logger: Logger;
   }) {
-    this.#registry = options.registry;
+    this.#adapter = options.adapter;
     this.#stateStore = options.stateStore;
     this.#config = options.config;
     this.#paths = options.paths;
@@ -55,37 +55,26 @@ export class SessionAggregator {
   }
 
   async #collect(now: Date): Promise<AggregatedSessions> {
-    const [collection, previousState] = await Promise.all([
-      this.#registry.collectSessions({
-        config: this.#config,
-        paths: this.#paths,
-        logger: this.#logger,
-      }),
+    const [sessions, previousState] = await Promise.all([
+      runWithTimeout(
+        (signal) => this.#adapter.listSessions({ config: this.#config, paths: this.#paths, logger: this.#logger, signal }, now),
+        this.#config.t3.timeoutMs,
+        "T3",
+      ),
       this.#stateStore.load(),
     ]);
-    const deduplicated = deduplicateSessions(collection.sessions);
-    const all = rankSessions(deduplicated, {
-      now,
-      limit: deduplicated.length,
-      pinnedSessionIds: new Set(previousState.pinnedSessionIds),
-      previousSlotIds: previousState.slotIds,
-    });
-    const slots = all.slice(0, 4);
+    const all = rankSessions(sessions, { previousSlotIds: previousState.slotIds });
+    const slots = all.slice(0, SESSION_SLOT_COUNT);
     const slotIds = slots.map((session) => session.id);
     const state = equalStrings(slotIds, previousState.slotIds)
       ? previousState
       : await this.#stateStore.updateSlots(slotIds);
-    return {
-      slots,
-      all,
-      failures: collection.failures,
-      state,
-      refreshedAt: now.toISOString(),
-    };
+    return { slots, all, state, refreshedAt: now.toISOString() };
   }
 
-  async getSlot(slot: number): Promise<NormalizedSession> {
-    if (!Number.isInteger(slot) || slot < 1 || slot > 4) {
+  /** Uses the assignment the keys were last drawn from, so a press opens what the key shows. */
+  async getSlot(slot: number): Promise<Session> {
+    if (!Number.isInteger(slot) || slot < 1 || slot > SESSION_SLOT_COUNT) {
       throw new AgentctlError("INVALID_ARGUMENT", "Session slot must be an integer from 1 through 4.", { slot });
     }
     const cached = this.#lastResult;
@@ -97,28 +86,12 @@ export class SessionAggregator {
     return session;
   }
 
-  async find(sessionId: string): Promise<NormalizedSession> {
+  async find(sessionId: string): Promise<Session> {
     const result = await this.refresh();
     const session = result.all.find((candidate) => candidate.id === sessionId);
     if (!session) throw new AgentctlError("NOT_FOUND", "Session is no longer available.", { sessionId });
     return session;
   }
-}
-
-export function deduplicateSessions(sessions: readonly NormalizedSession[]): readonly NormalizedSession[] {
-  const byId = new Map<string, NormalizedSession>();
-  for (const session of sessions) {
-    const current = byId.get(session.id);
-    if (!current || prefer(session, current)) byId.set(session.id, session);
-  }
-  return [...byId.values()];
-}
-
-function prefer(candidate: NormalizedSession, current: NormalizedSession): boolean {
-  const confidence = { verified: 2, inferred: 1, unknown: 0 } as const;
-  const confidenceDifference = confidence[candidate.confidence] - confidence[current.confidence];
-  if (confidenceDifference !== 0) return confidenceDifference > 0;
-  return Date.parse(candidate.updatedAt) > Date.parse(current.updatedAt);
 }
 
 function equalStrings(left: readonly string[], right: readonly string[]): boolean {

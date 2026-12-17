@@ -1,58 +1,35 @@
 import { AgentctlError } from "./errors.js";
-import { sessionWorkspacePath, type HarnessId, type NormalizedSession } from "./session.js";
+import { sessionWorkspacePath, type Session, type WorkspaceKind } from "./session.js";
 
-export type WorkspaceContextSource = "last-selected" | "focused-harness" | "top-ranked";
+export type WorkspaceContextSource = "last-selected" | "top-ranked";
 
 export interface WorkspaceResolution {
-  readonly session: NormalizedSession;
+  readonly session: Session;
   readonly path: string;
-  readonly kind: "worktree" | "cwd" | "repository";
+  readonly kind: WorkspaceKind;
   readonly source: WorkspaceContextSource;
 }
 
-function resolvable(session: NormalizedSession): boolean {
-  return session.canOpenWorkspace && sessionWorkspacePath(session) !== null;
-}
-
+/** Uses the last pressed session when it still has a folder, otherwise the top-ranked one. */
 export function resolveWorkspaceContext(input: {
-  readonly sessions: readonly NormalizedSession[];
+  readonly sessions: readonly Session[];
   readonly lastSelectedSessionId?: string | null;
-  readonly focusedHarness?: HarnessId | null;
 }): WorkspaceResolution {
-  const { sessions } = input;
-  const candidates: Array<{
-    readonly session: NormalizedSession | undefined;
-    readonly source: WorkspaceContextSource;
-  }> = [
+  const candidates: Array<{ readonly session: Session | undefined; readonly source: WorkspaceContextSource }> = [
     {
       session: input.lastSelectedSessionId
-        ? sessions.find((session) => session.id === input.lastSelectedSessionId)
+        ? input.sessions.find((session) => session.id === input.lastSelectedSessionId)
         : undefined,
       source: "last-selected",
     },
-    {
-      session: input.focusedHarness
-        ? sessions.find((session) => session.harness === input.focusedHarness && resolvable(session))
-        : undefined,
-      source: "focused-harness",
-    },
-    {
-      session: sessions.find(resolvable),
-      source: "top-ranked",
-    },
+    { session: input.sessions.find((session) => sessionWorkspacePath(session) !== null), source: "top-ranked" },
   ];
 
   for (const candidate of candidates) {
-    if (!candidate.session || !resolvable(candidate.session)) continue;
-    const workspace = sessionWorkspacePath(candidate.session);
-    if (!workspace) continue;
-    return {
-      session: candidate.session,
-      path: workspace.path,
-      kind: workspace.kind,
-      source: candidate.source,
-    };
+    const workspace = candidate.session ? sessionWorkspacePath(candidate.session) : null;
+    if (!candidate.session || !workspace) continue;
+    return { session: candidate.session, path: workspace.path, kind: workspace.kind, source: candidate.source };
   }
 
-  throw new AgentctlError("NOT_FOUND", "No eligible session has an openable workspace.");
+  throw new AgentctlError("NOT_FOUND", "No T3 session has a workspace folder to open.");
 }

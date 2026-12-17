@@ -1,21 +1,10 @@
 {
-  "schemaVersion": 1,
-  "pollIntervalMs": 2000,
-  "adapterTimeoutMs": 3000,
+  "schemaVersion": 2,
   "editor": {
     "command": "code.cmd",
     "arguments": ["--reuse-window"]
   },
-  "adapters": {
-    "pi": {
-      "enabled": true
-    },
-    "t3": {
-      "enabled": true,
-      "timeoutMs": 15000
-    },
-    "claude": {
-      "enabled": true
-    }
+  "t3": {
+    "timeoutMs": 10000
   }
 }

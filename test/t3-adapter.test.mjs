@@ -1,227 +1,113 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { T3Adapter, normalizeT3Thread, visibleT3ThreadIds } from "../dist/adapters/t3.js";
-import { defaultConfig, resolveAgentctlPaths } from "../dist/config.js";
-import { nullLogger } from "../dist/logging.js";
+import { T3Adapter } from "../dist/adapters/t3.js";
+import { session, shellProject, shellThread } from "./fixtures.mjs";
 
-const NOW = "2026-07-17T15:00:00.000Z";
-const project = {
-  id: "project-1",
-  title: "agentctl",
-  workspaceRoot: "C:\\repo",
-  repositoryIdentity: { rootPath: "C:\\repo" },
-  createdAt: NOW,
-  updatedAt: NOW,
-  deletedAt: null,
-};
-
-function thread(overrides = {}) {
-  return {
-    id: "thread-1",
-    projectId: project.id,
-    title: "Implement controller",
-    modelSelection: {
-      instanceId: "codex",
-      model: "gpt-test",
-      options: [{ id: "reasoningEffort", value: "low" }, { id: "fastMode", value: true }],
-    },
-    branch: null,
-    worktreePath: null,
-    latestTurn: null,
-    createdAt: NOW,
-    updatedAt: NOW,
-    archivedAt: null,
-    deletedAt: null,
-    activities: [],
-    proposedPlans: [],
-    session: { status: "idle", providerName: "codex", lastError: null, updatedAt: NOW },
-    ...overrides,
-  };
-}
-
-function activity(kind, requestId, createdAt = NOW) {
-  return { id: `${kind}:${requestId}`, tone: "approval", kind, summary: kind, payload: { requestId }, turnId: "turn-1", createdAt };
-}
-
-function context() {
-  return {
-    config: defaultConfig(),
-    paths: resolveAgentctlPaths("C:\\agentctl-test"),
-    logger: nullLogger,
-    signal: new AbortController().signal,
-  };
-}
-
-test("T3 maps approvals and explicit user input to Waiting", () => {
-  const approval = normalizeT3Thread(thread({
-    activities: [activity("approval.requested", "approval-1")],
-  }), project, false);
-  const input = normalizeT3Thread(thread({
-    activities: [activity("user-input.requested", "input-1")],
-  }), project, false);
-  assert.deepEqual([approval.state, approval.reason], ["waiting", "approval"]);
-  assert.deepEqual([input.state, input.reason], ["waiting", "user-input"]);
-});
-
-test("T3 launch starts the installed application instead of requiring an existing window", async () => {
-  const starts = [];
-  const executable = fileURLToPath(import.meta.url);
-  const adapter = new T3Adapter({
-    client: {},
-    platform: {},
-    runner: { start: (file, arguments_) => starts.push([file, arguments_]) },
-    executable,
-  });
-  const result = await adapter.launch(context());
-  assert.equal(result.action, "launch");
-  assert.equal(result.verified, false);
-  assert.deepEqual(starts, [[executable, []]]);
-});
-
-test("T3 maps rate limits and outages to Blocked, not Waiting", () => {
-  const rateLimited = normalizeT3Thread(thread({
-    latestTurn: { turnId: "turn-1", state: "error", requestedAt: NOW, startedAt: NOW, completedAt: NOW },
-    session: { status: "error", providerName: "codex", lastError: { message: "429 rate limit" }, updatedAt: NOW },
-  }), project, false);
-  assert.equal(rateLimited.state, "blocked");
-  assert.equal(rateLimited.reason, "rate-limit");
-});
-
-test("resolved requests do not leave a T3 thread Waiting", () => {
-  const resolved = normalizeT3Thread(thread({
-    activities: [
-      activity("approval.requested", "approval-1", "2026-07-17T14:59:00.000Z"),
-      activity("approval.resolved", "approval-1", NOW),
-    ],
-  }), project, false);
-  assert.equal(resolved.state, "idle");
-});
-
-test("T3 reasoning changes always disable Fast and verify effective readback", async () => {
-  let current = thread();
-  const snapshot = () => ({ snapshotSequence: 1, projects: [project], threads: [current], updatedAt: NOW });
-  const client = {
-    snapshot: async () => snapshot(),
-    dispatch: async (command) => {
-      current = { ...current, modelSelection: command.modelSelection };
-      return { sequence: 2 };
-    },
-  };
-  const focusCalls = [];
-  const platform = {
-    focusProcess: async (...arguments_) => { focusCalls.push(arguments_); return true; },
-  };
-  const adapter = new T3Adapter({
-    client,
+function adapter({ threads = [], projects = [shellProject()], platform = {} } = {}) {
+  return new T3Adapter({
+    client: { shell: async () => ({ schemaVersion: 2, snapshotSequence: 1, projects, threads }) },
     platform,
-    visibleThreadResolver: async () => [current.id],
+    runner: { start: () => undefined },
+    executable: "C:\\missing\\T3 Code (Nightly).exe",
   });
-  const sessions = await adapter.listSessions(context());
-  assert.equal(sessions[0].canOpen, true);
-  const result = await adapter.setReasoning("xhigh", sessions[0], context());
-  assert.equal(result.outcome, "applied");
-  assert.equal(result.effective, "xhigh");
-  assert.deepEqual(current.modelSelection.options, [
-    { id: "serviceTier", value: "default" },
-    { id: "reasoningEffort", value: "xhigh" },
-  ]);
-  await adapter.openSession(sessions[0], context());
-  assert.deepEqual(focusCalls, [["T3 Code (Nightly)", "^1"]]);
+}
+
+const context = { signal: new AbortController().signal };
+
+test("T3 sessions are the sidebar's active top-level threads", async () => {
+  const now = new Date("2026-07-17T12:00:00.000Z");
+  const sessions = await adapter({
+    projects: [shellProject(), shellProject({ id: "archived-project", archivedAt: "2026-07-01T00:00:00.000Z" })],
+    threads: [
+      shellThread({ id: "active" }),
+      shellThread({ id: "settled", settledOverride: "settled", settledAt: "2026-07-17T11:00:00.000Z" }),
+      shellThread({ id: "auto-settled", settledAt: "2026-07-17T11:00:00.000Z" }),
+      shellThread({ id: "reopened", settledOverride: "unsettled", settledAt: "2026-07-17T11:00:00.000Z" }),
+      shellThread({ id: "snoozed", snoozedUntil: "2026-07-17T13:00:00.000Z" }),
+      shellThread({ id: "woke", snoozedUntil: "2026-07-17T11:00:00.000Z" }),
+      shellThread({ id: "subagent", lineage: { parentThreadId: "active" } }),
+      shellThread({ id: "archived", archivedAt: "2026-07-17T11:00:00.000Z" }),
+      shellThread({ id: "orphan", projectId: "archived-project" }),
+    ],
+  }).listSessions(context, now);
+  assert.deepEqual(sessions.map((item) => item.id), ["active", "reopened", "woke"]);
+  assert.equal(sessions[0].project, "repo");
+  assert.equal(sessions[0].workspaceRoot, "C:\\repo");
 });
 
-test("T3 reasoning follows the foreground composer before stored thread metadata", async () => {
+test("T3 thread state comes from shell status, requests, plans, and error class", async () => {
+  const sessions = await adapter({
+    threads: [
+      shellThread({ id: "input", status: "running", pendingRuntimeRequest: { kind: "approval" } }),
+      shellThread({ id: "plan", status: "completed", hasActionableProposedPlan: true }),
+      shellThread({ id: "limit", status: "failed", lastErrorClass: "usage_limit" }),
+      shellThread({ id: "error", status: "failed", lastErrorClass: "provider_error" }),
+      shellThread({ id: "queued", status: "queued" }),
+      shellThread({ id: "done", status: "completed" }),
+      shellThread({ id: "stopped", status: "interrupted" }),
+      shellThread({ id: "pinned", pinnedAt: "2026-07-17T11:00:00.000Z" }),
+    ],
+  }).listSessions(context);
+  const byId = Object.fromEntries(sessions.map((item) => [item.id, item]));
+  assert.equal(byId.input.state, "waiting");
+  assert.equal(byId.plan.reason, "plan-ready");
+  assert.equal(byId.limit.state, "blocked");
+  assert.deepEqual([byId.error.state, byId.error.actionable], ["failed", true]);
+  assert.equal(byId.queued.state, "running");
+  assert.equal(byId.done.state, "completed");
+  assert.deepEqual([byId.stopped.state, byId.stopped.actionable], ["failed", false]);
+  assert.equal(byId.pinned.pinned, true);
+});
+
+test("T3 opens a thread by its sidebar title and project, failing visibly when the row is missing", async () => {
   const calls = [];
-  let foreground = { title: "New thread", reasoning: "low", executionMode: "standard" };
-  const adapter = new T3Adapter({
-    client: { snapshot: async () => { throw new Error("stored threads should not be read"); } },
+  let result = { opened: true, reason: null };
+  const t3 = adapter({
+    platform: { openT3Thread: async (...arguments_) => { calls.push(arguments_); return result; } },
+  });
+  const target = session({ title: "Fix \"quotes\"", project: "repo" });
+  assert.equal((await t3.openSession(target)).verified, true);
+  assert.deepEqual(calls, [["T3 Code (Nightly)", "Fix \"quotes\"", "repo"]]);
+
+  result = { opened: false, reason: "not-in-sidebar" };
+  await assert.rejects(t3.openSession(target), (error) => error.code === "NOT_FOUND");
+});
+
+test("T3 reasoning press resets to the model default and reports the read-back level", async () => {
+  const actions = [];
+  let level = "High";
+  const t3 = adapter({
     platform: {
-      readT3Reasoning: async () => foreground,
-      setT3Reasoning: async (level) => {
-        calls.push(level);
-        foreground = { ...foreground, reasoning: level };
-        return foreground;
+      t3Reasoning: async (_process, action) => {
+        actions.push(action);
+        if (action === "default") level = "Medium";
+        return { model: "Claude Opus 5.5", level, levels: action === "read" ? null : ["Low", "Medium", "High"], fastMode: null };
       },
     },
   });
-  const readback = await adapter.getReasoning(null, context());
-  assert.equal(readback.effective, "low");
-  const result = await adapter.setReasoning("xhigh", null, context());
-  assert.equal(result.effective, "xhigh");
-  assert.equal(result.verified, true);
-  assert.deepEqual(calls, ["xhigh"]);
+  const pressed = await t3.reasoning("press");
+  assert.deepEqual(actions, ["read", "default"]);
+  assert.equal(pressed.effective, "Medium");
+  assert.equal(pressed.outcome, "applied");
+
+  const atDefault = await t3.reasoning("press");
+  assert.equal(atDefault.outcome, "unchanged");
+
+  actions.length = 0;
+  const read = await t3.reasoning("get");
+  assert.deepEqual(actions, ["read"]);
+  assert.equal(read.display, "Medium");
 });
 
-test("T3 reasoning resolves the visible running thread by title when its composer is hidden", async () => {
-  const visible = thread({ id: "visible", title: "Visible running thread" });
-  const selected = thread({ id: "selected", title: "Previously selected thread" });
-  let changedThreadId = null;
-  let current = [visible, selected];
-  const client = {
-    snapshot: async () => ({ snapshotSequence: 1, projects: [project], threads: current, updatedAt: NOW }),
-    dispatch: async (command) => {
-      changedThreadId = command.threadId;
-      current = current.map((candidate) => candidate.id === command.threadId
-        ? { ...candidate, modelSelection: command.modelSelection }
-        : candidate);
-      return { sequence: 2 };
-    },
-  };
-  const platform = {
-    setT3Reasoning: async () => null,
-    readT3Reasoning: async () => ({ title: visible.title, reasoning: null, executionMode: null }),
-  };
-  const adapter = new T3Adapter({ client, platform });
-  const selectedSession = normalizeT3Thread(selected, project, false);
-  const result = await adapter.setReasoning("high", selectedSession, context());
-  assert.equal(result.effective, "high");
-  assert.equal(changedThreadId, visible.id);
-});
+test("T3 reasoning is rejected when no composer or no levels are visible", async () => {
+  const noWindow = await adapter({ platform: { t3Reasoning: async () => null } }).reasoning("up");
+  assert.equal(noWindow.outcome, "rejected");
+  assert.equal(noWindow.display, "Unknown");
 
-test("T3 reasoning waits for fresh effective readback instead of accepting a stale snapshot", async () => {
-  const original = thread();
-  let current = original;
-  let freshReads = 0;
-  const client = {
-    snapshot: async (_context, options = {}) => {
-      if (options.fresh && ++freshReads === 3) {
-        current = {
-          ...current,
-          modelSelection: {
-            ...current.modelSelection,
-            options: [{ id: "serviceTier", value: "default" }, { id: "reasoningEffort", value: "high" }],
-          },
-        };
-      }
-      return { snapshotSequence: freshReads, projects: [project], threads: [current], updatedAt: NOW };
-    },
-    dispatch: async () => ({ sequence: 2 }),
-  };
-  const adapter = new T3Adapter({ client, platform: { focusProcess: async () => true } });
-  const sessions = await adapter.listSessions(context());
-  const result = await adapter.setReasoning("high", sessions[0], context());
-  assert.equal(result.outcome, "applied");
-  assert.equal(result.effective, "high");
-  assert.equal(freshReads, 3);
-});
-
-test("T3 exact open fails visibly when no navigation contract is available", async () => {
-  const client = { snapshot: async () => ({ snapshotSequence: 1, projects: [project], threads: [thread()], updatedAt: NOW }) };
-  const adapter = new T3Adapter({ client, platform: { focusProcess: async () => true } });
-  const sessions = await adapter.listSessions(context());
-  assert.equal(sessions[0].canOpen, false);
-  await assert.rejects(adapter.openSession(sessions[0], context()), (error) => error.code === "UNSUPPORTED");
-});
-
-test("T3 visible shortcut order follows active threads by most recent update", async () => {
-  const older = thread({ id: "older", updatedAt: "2026-07-17T14:00:00.000Z" });
-  const newer = thread({ id: "newer", updatedAt: "2026-07-17T16:00:00.000Z" });
-  const archived = thread({ id: "archived", updatedAt: "2026-07-17T17:00:00.000Z", archivedAt: NOW });
-  assert.deepEqual(await visibleT3ThreadIds({
-    snapshotSequence: 1,
-    projects: [project],
-    threads: [older, archived, newer],
-    updatedAt: NOW,
-  }), ["newer", "older"]);
+  const noLevels = await adapter({
+    platform: { t3Reasoning: async () => ({ model: "Haiku", level: null, levels: [], fastMode: null }) },
+  }).reasoning("up");
+  assert.equal(noLevels.outcome, "rejected");
+  assert.equal(noLevels.display, "N/A");
 });

@@ -1,27 +1,23 @@
 export interface SessionRecord {
   readonly id: string;
-  readonly harness: string;
-  readonly provider: string | null;
+  readonly provider: string;
   readonly title: string;
-  readonly repository: string | null;
+  readonly project: string;
   readonly state: string;
   readonly reason: string | null;
-  readonly reasoning: string | null;
-  readonly confidence: string;
+  readonly pinned: boolean;
 }
 
 export interface SessionsResult {
   readonly slots: readonly {
     readonly slot: number;
-    readonly pinned: boolean;
     readonly session: SessionRecord;
   }[];
-  readonly failures: readonly { readonly harness: string; readonly message: string }[];
 }
 
 export interface ReasoningResult {
   readonly display: string;
   readonly effective: string | null;
-  readonly outcome: "applied" | "clamped" | "rejected";
+  readonly outcome: "applied" | "unchanged" | "rejected";
   readonly message: string;
 }

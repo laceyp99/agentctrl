@@ -8,38 +8,47 @@ import { resolveAgentctlPaths } from "../dist/config.js";
 import { nullLogger } from "../dist/logging.js";
 import { StateStore } from "../dist/state.js";
 
-test("pins, stable slots, and the last pressed session persist", async () => {
+async function withStore(run) {
   const directory = await mkdtemp(join(tmpdir(), "agentctl-state-"));
   const paths = resolveAgentctlPaths(directory);
-  const store = new StateStore(paths, nullLogger);
   try {
-    await store.pin("pi:one");
-    await store.pin("pi:one");
-    await store.pin("t3:two");
-    await store.updateSlots(["pi:one", "t3:two", "pi:one"]);
-    await store.recordSelection("t3:two", "t3");
-    const state = await store.load();
-    assert.deepEqual(state.pinnedSessionIds, ["pi:one", "t3:two"]);
-    assert.deepEqual(state.slotIds, ["pi:one", "t3:two"]);
-    assert.equal(state.lastSelectedSessionId, "t3:two");
-    assert.equal(state.focusedHarness, "t3");
-    await store.unpin("pi:one");
-    assert.deepEqual((await store.load()).pinnedSessionIds, ["t3:two"]);
+    await run(new StateStore(paths, nullLogger), paths);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+}
+
+test("slot assignments and the last pressed session persist", async () => {
+  await withStore(async (store, paths) => {
+    await store.updateSlots(["a", "b", "a", "c", "d", "e"]);
+    await store.recordSelection("b");
+    const reloaded = await new StateStore(paths, nullLogger).load();
+    assert.deepEqual(reloaded.slotIds, ["a", "b", "c", "d"]);
+    assert.equal(reloaded.lastSelectedSessionId, "b");
+  });
 });
 
-test("corrupt internal state degrades to safe defaults", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "agentctl-state-"));
-  const paths = resolveAgentctlPaths(directory);
-  const store = new StateStore(paths, nullLogger);
-  try {
-    await writeFile(paths.stateFile, "{bad", "utf8");
+test("state written by the multi-harness version still loads", async () => {
+  await withStore(async (store, paths) => {
+    await writeFile(paths.stateFile, JSON.stringify({
+      schemaVersion: 1,
+      pinnedSessionIds: ["pi:old"],
+      slotIds: ["t3:x"],
+      lastSelectedSessionId: "t3:x",
+      focusedHarness: "pi",
+      updatedAt: "2026-07-17T12:00:00.000Z",
+    }), "utf8");
     const state = await store.load();
-    assert.deepEqual(state.pinnedSessionIds, []);
+    assert.deepEqual(state.slotIds, ["t3:x"]);
+    assert.equal("focusedHarness" in state, false);
+  });
+});
+
+test("corrupt state degrades to safe defaults", async () => {
+  await withStore(async (store, paths) => {
+    await writeFile(paths.stateFile, "{not json", "utf8");
+    const state = await store.load();
     assert.deepEqual(state.slotIds, []);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+    assert.equal(state.lastSelectedSessionId, null);
+  });
 });

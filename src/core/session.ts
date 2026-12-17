@@ -1,5 +1,3 @@
-import type { ReasoningLevel } from "./reasoning.js";
-
 export const SESSION_STATES = [
   "waiting",
   "blocked",
@@ -7,47 +5,28 @@ export const SESSION_STATES = [
   "completed",
   "failed",
   "idle",
-  "unknown",
 ] as const;
 
 export type SessionState = (typeof SESSION_STATES)[number];
-export type SessionConfidence = "verified" | "inferred" | "unknown";
-export type HarnessId = "pi" | "t3" | "claude" | "codex";
-export type WorkspaceKind = "worktree" | "cwd" | "repository";
+export type WorkspaceKind = "worktree" | "workspace";
 
-export interface NormalizedSession {
+/** One top-level T3 thread, reduced to what the Stream Deck needs. */
+export interface Session {
+  /** T3 thread id. */
   readonly id: string;
-  readonly harness: HarnessId;
-  readonly provider: string | null;
-  readonly nativeId: string;
+  /** T3 provider instance, such as `codex`, `claudeAgent`, or `pi`. */
+  readonly provider: string;
   readonly title: string;
-  readonly repository: string | null;
+  /** T3 project title, as shown after the comma in T3's sidebar rows. */
+  readonly project: string;
   readonly worktreePath: string | null;
-  readonly cwd: string | null;
-  readonly repositoryRoot: string | null;
+  readonly workspaceRoot: string | null;
   readonly state: SessionState;
   readonly reason: string | null;
   readonly actionable: boolean;
-  readonly reasoning: ReasoningLevel | null;
-  readonly startedAt: string;
+  /** Pinned in T3's sidebar. */
+  readonly pinned: boolean;
   readonly updatedAt: string;
-  readonly completedAt: string | null;
-  readonly canOpen: boolean;
-  readonly canOpenWorkspace: boolean;
-  readonly confidence: SessionConfidence;
-  readonly degradationReason: string | null;
-}
-
-export interface SessionCapabilities {
-  readonly focus: boolean;
-  readonly newSession: boolean;
-  readonly listSessions: boolean;
-  readonly openSession: boolean;
-  readonly workspace: boolean;
-  readonly reasoning: boolean;
-  readonly reasoningReadback: boolean;
-  readonly supportedReasoningLevels: readonly ReasoningLevel[];
-  readonly degradationReasons: readonly string[];
 }
 
 export function normalizeSafeLabel(value: string | null | undefined, maxLength = 48): string {
@@ -59,12 +38,11 @@ export function normalizeSafeLabel(value: string | null | undefined, maxLength =
   return `${normalized.slice(0, Math.max(0, maxLength - 1)).trimEnd()}…`;
 }
 
-export function sessionWorkspacePath(session: NormalizedSession): {
+export function sessionWorkspacePath(session: Session): {
   readonly path: string;
   readonly kind: WorkspaceKind;
 } | null {
   if (session.worktreePath) return { path: session.worktreePath, kind: "worktree" };
-  if (session.cwd) return { path: session.cwd, kind: "cwd" };
-  if (session.repositoryRoot) return { path: session.repositoryRoot, kind: "repository" };
+  if (session.workspaceRoot) return { path: session.workspaceRoot, kind: "workspace" };
   return null;
 }

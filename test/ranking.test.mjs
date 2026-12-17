@@ -4,66 +4,31 @@ import test from "node:test";
 import { rankSessions } from "../dist/core/ranking.js";
 import { session } from "./fixtures.mjs";
 
-const now = new Date("2026-07-17T12:10:00.000Z");
-
-test("global ranking follows actionable state priority", () => {
-  const ranked = rankSessions(
-    [
-      session({ id: "completed", state: "completed", actionable: false, completedAt: "2026-07-17T12:09:00.000Z" }),
-      session({ id: "running", state: "running" }),
-      session({ id: "blocked", state: "blocked", reason: "rate_limit" }),
-      session({ id: "waiting", state: "waiting", reason: "approval" }),
-      session({ id: "failed", state: "failed", actionable: false, completedAt: "2026-07-17T12:09:30.000Z" }),
-    ],
-    { now, limit: 10 },
-  );
-  assert.deepEqual(ranked.map(({ id }) => id), [
-    "waiting",
-    "blocked",
-    "running",
-    "completed",
-    "failed",
+test("sessions rank by what needs attention first", () => {
+  const ranked = rankSessions([
+    session({ id: "idle", state: "idle" }),
+    session({ id: "done", state: "completed" }),
+    session({ id: "running", state: "running" }),
+    session({ id: "stopped", state: "failed", actionable: false }),
+    session({ id: "blocked", state: "blocked", actionable: true }),
+    session({ id: "waiting", state: "waiting", actionable: true }),
   ]);
+  assert.deepEqual(ranked.map((item) => item.id), ["waiting", "blocked", "running", "done", "stopped", "idle"]);
 });
 
-test("pins act within a state class", () => {
-  const ranked = rankSessions(
-    [
-      session({ id: "running-new", updatedAt: "2026-07-17T12:09:00.000Z" }),
-      session({ id: "running-pinned", updatedAt: "2026-07-17T11:00:00.000Z" }),
-      session({ id: "waiting", state: "waiting" }),
-    ],
-    { now, limit: 10, pinnedSessionIds: new Set(["running-pinned"]) },
-  );
-  assert.deepEqual(ranked.map(({ id }) => id), ["waiting", "running-pinned", "running-new"]);
+test("T3 pins rise within their state class but not above more urgent work", () => {
+  const ranked = rankSessions([
+    session({ id: "recent-running", state: "running", updatedAt: "2026-07-17T12:10:00.000Z" }),
+    session({ id: "pinned-running", state: "running", pinned: true, updatedAt: "2026-07-17T11:00:00.000Z" }),
+    session({ id: "waiting", state: "waiting", updatedAt: "2026-07-17T10:00:00.000Z" }),
+  ]);
+  assert.deepEqual(ranked.map((item) => item.id), ["waiting", "pinned-running", "recent-running"]);
 });
 
-test("completed sessions expire after ten minutes", () => {
-  const ranked = rankSessions(
-    [
-      session({ id: "inside", state: "completed", actionable: false, completedAt: "2026-07-17T12:00:00.001Z" }),
-      session({ id: "boundary", state: "completed", actionable: false, completedAt: "2026-07-17T12:00:00.000Z" }),
-      session({ id: "expired", state: "completed", actionable: false, completedAt: "2026-07-17T11:59:59.999Z" }),
-    ],
-    { now, limit: 10 },
-  );
-  assert.deepEqual(new Set(ranked.map(({ id }) => id)), new Set(["inside", "boundary"]));
-  assert.equal(ranked.some(({ id }) => id === "expired"), false);
-});
-
-test("previous slots remain stable inside the same update bucket", () => {
-  const ranked = rankSessions(
-    [
-      session({ id: "a", updatedAt: "2026-07-17T12:09:45.000Z" }),
-      session({ id: "b", updatedAt: "2026-07-17T12:09:50.000Z" }),
-      session({ id: "c", updatedAt: "2026-07-17T12:09:55.000Z" }),
-    ],
-    {
-      now,
-      limit: 3,
-      stabilityWindowMs: 60_000,
-      previousSlotIds: ["a", "b", "c"],
-    },
-  );
-  assert.deepEqual(ranked.map(({ id }) => id), ["a", "b", "c"]);
+test("updates inside one stability window keep the previous slot order", () => {
+  const ranked = rankSessions([
+    session({ id: "a", updatedAt: "2026-07-17T12:00:01.000Z" }),
+    session({ id: "b", updatedAt: "2026-07-17T12:00:05.000Z" }),
+  ], { previousSlotIds: ["a", "b"], stabilityWindowMs: 20_000 });
+  assert.deepEqual(ranked.map((item) => item.id), ["a", "b"]);
 });

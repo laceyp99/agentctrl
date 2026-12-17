@@ -30,13 +30,6 @@
       "States": [{ "Image": "imgs/action", "ShowTitle": true, "Title": "4\nSession" }]
     },
     {
-      "Name": "Focus Pi",
-      "UUID": "com.patrick.agentctl.focus-pi",
-      "Icon": "imgs/action",
-      "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/action", "ShowTitle": true, "Title": "Focus\nPi" }]
-    },
-    {
       "Name": "Focus T3",
       "UUID": "com.patrick.agentctl.focus-t3",
       "Icon": "imgs/action",
@@ -49,13 +42,6 @@
       "Icon": "imgs/action",
       "Controllers": ["Keypad"],
       "States": [{ "Image": "imgs/action", "ShowTitle": true, "Title": "Launch\nT3" }]
-    },
-    {
-      "Name": "Focus Claude",
-      "UUID": "com.patrick.agentctl.focus-claude",
-      "Icon": "imgs/action",
-      "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/action", "ShowTitle": true, "Title": "Focus\nClaude" }]
     },
     {
       "Name": "New Session",
@@ -80,8 +66,8 @@
         "layout": "$A1",
         "Icon": "imgs/encoder",
         "TriggerDescription": {
-          "Rotate": "Low ↔ Medium ↔ High ↔ XHigh",
-          "Push": "Request Medium"
+          "Rotate": "Step through the current model's reasoning levels",
+          "Push": "Reset to the model's default level"
         }
       },
       "States": [{ "Image": "imgs/action", "ShowTitle": true, "Title": "Reasoning" }]
@@ -91,7 +77,7 @@
   "Category": "agentctl",
   "CategoryIcon": "imgs/category",
   "CodePath": "bin/plugin.js",
-  "Description": "Dynamic coding-agent sessions, focus, workspace, and reasoning controls.",
+  "Description": "T3 Code session keys, focus, workspace, and reasoning controls.",
   "Icon": "imgs/plugin",
   "Name": "agentctl",
   "Nodejs": { "Version": "24" },

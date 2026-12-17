@@ -1,22 +1,25 @@
 # agentctl
 
-`agentctl` is a local Windows control bridge for a Stream Deck+ and coding-agent harnesses. It
-discovers and ranks sessions from Pi and T3 Code, provides minimal Claude Code focus/new support,
-opens the right VS Code workspace, and keeps Stream Deck actions independent of local paths,
-window coordinates, and credentials.
+`agentctl` is a local Windows bridge between a Stream Deck+ and **T3 Code Nightly**. It shows your
+active T3 threads on four keys, opens the one you press, opens its folder in VS Code, and turns the
+reasoning dial for whatever model the open thread uses (Codex, Claude, Pi, or any other T3 provider).
 
-The bridge owns discovery and routing; the Stream Deck plugin is a thin named-pipe client:
+The bridge does the T3 work; the Stream Deck plugin is a thin named-pipe client:
 
 ```text
-Stream Deck plugin -> \\.\pipe\agentctl -> controller -> Pi / T3 / Claude / VS Code
+Stream Deck plugin -> \\.\pipe\agentctl -> controller -> T3 server (read) + T3 window (UI Automation)
 ```
+
+- **Reading** comes from T3's local orchestration API (`/api/orchestration/shell`).
+- **Acting** goes through the T3 window: a key press clicks the thread's sidebar row, and the dial
+  changes the composer's model picker. agentctl never writes to T3's API.
 
 ## Requirements
 
-- Windows 11, Windows Terminal, and VS Code with `code.cmd` on `PATH`.
-- Node.js 22 or newer for the controller.
+- Windows 11, VS Code with `code.cmd` on `PATH`.
+- T3 Code Nightly installed per user (`%LOCALAPPDATA%\Programs\t3code\T3 Code (Nightly).exe`).
+- Node.js 22 or newer for the bridge.
 - Stream Deck 7.1 or newer for the Node 24 plugin runtime.
-- Pi, T3 Code, and Claude Code are optional; `agentctl doctor` reports what is available.
 
 ## Install
 
@@ -27,7 +30,6 @@ npm.cmd install
 npm.cmd run check
 npm.cmd link
 
-agentctl.cmd install pi --json
 agentctl.cmd authorize t3 --json
 
 npm.cmd install --prefix streamdeck/plugin
@@ -35,43 +37,36 @@ npm.cmd run plugin:check
 npm.cmd run plugin:link
 ```
 
-Restart or reload Pi after installing its extension. T3 authorization creates a scoped local
-orchestration token; the token is stored in the agentctl data directory and is never printed.
-`plugin:link` installs a development link for the plugin but does not modify an existing Stream
-Deck profile. Follow [the operations guide](docs/operations.md) to place its actions safely.
+`authorize t3` asks T3 for a token limited to reading and operating threads, stores it in the
+agentctl data directory, and never prints it. `plugin:link` makes the actions available in Stream
+Deck without touching your profile. Follow [the operations guide](docs/operations.md) to place them.
 
 ## Commands
 
 ```text
-agentctl focus pi|t3|claude
-agentctl launch t3
-agentctl new [--harness pi|t3|claude]
 agentctl sessions --json
 agentctl session-slot 1 open
-agentctl open-session <global-session-id>
-agentctl pin --slot 1
-agentctl unpin --session <global-session-id>
-agentctl workspace open [--slot 1|--session <global-session-id>]
-agentctl reasoning up|down|press|get
-agentctl reasoning set low|medium|high|xhigh
-agentctl execution-mode get|enforce-standard
+agentctl open-session <t3-thread-id>
+agentctl focus
+agentctl launch
+agentctl new
+agentctl workspace open [--slot 1|--session <t3-thread-id>]
+agentctl reasoning get|up|down|press
 agentctl doctor --json
+agentctl authorize t3
 agentctl serve
 ```
 
-Every command emits a structured success or failure envelope. Reasoning and OpenAI execution
-speed are separate: reasoning defaults to Medium, while execution mode is constrained to Standard
-and Fast is never enabled.
+Every command prints a structured success or failure envelope.
 
 ## Configuration and local data
 
-Defaults work without a config file. To customize them, copy
+Defaults work without a config file. To change the editor or T3 timeout, copy
 [`config.example.json`](config.example.json) to `%LOCALAPPDATA%\agentctl\config.json`. The same
-directory contains controller state, logs, Pi heartbeats, and the local secret file. Logs and
-session labels are normalized to avoid prompt text and credentials.
+directory holds controller state, logs, and `secrets.json` (the T3 token).
 
-See [controller behavior](docs/behavior.md), [installed interface discovery](docs/discovery.md),
-and [operations](docs/operations.md) for ranking, routing, limitations, and recovery.
+See [controller behavior](docs/behavior.md), [T3 interface discovery](docs/discovery.md), and
+[operations](docs/operations.md) for ranking, routing, limitations, and recovery.
 
 ## Development
 
@@ -80,5 +75,6 @@ npm.cmd run check
 npm.cmd run plugin:check
 ```
 
-The root suite covers contracts, ranking, state, routing, adapter timeouts, Pi, T3, and controller
-commands. The plugin check type-checks, bundles, and validates the Stream Deck manifest.
+The root suite covers the T3 client and adapter, ranking, state, workspace routing, the Windows
+helper wrappers, and controller commands. The plugin check type-checks, bundles, and validates the
+Stream Deck manifest.

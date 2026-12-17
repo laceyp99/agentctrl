@@ -55,7 +55,7 @@ class SessionPoller {
       const result = await requestBridge<SessionsResult>(["sessions", "--json"]);
       for (const [slot, targets] of this.#subscribers) {
         const entry = result.slots.find((candidate) => candidate.slot === slot);
-        const title = entry ? slotTitle(entry.session, entry.pinned) : `${slot}\nEmpty`;
+        const title = entry ? slotTitle(entry.session) : `${slot}\nEmpty`;
         await Promise.all([...targets.values()].map((target) => target.setTitle(title)));
       }
     } catch {
@@ -163,14 +163,10 @@ abstract class CommandAction extends SingletonAction {
   }
 }
 
-@action({ UUID: "com.patrick.agentctl.focus-pi" })
-class FocusPi extends CommandAction { readonly command = ["focus", "pi"]; }
 @action({ UUID: "com.patrick.agentctl.focus-t3" })
 class FocusT3 extends CommandAction { readonly command = ["focus", "t3"]; }
 @action({ UUID: "com.patrick.agentctl.launch-t3" })
 class LaunchT3 extends CommandAction { readonly command = ["launch", "t3"]; }
-@action({ UUID: "com.patrick.agentctl.focus-claude" })
-class FocusClaude extends CommandAction { readonly command = ["focus", "claude"]; }
 @action({ UUID: "com.patrick.agentctl.new-session" })
 class NewSession extends CommandAction { readonly command = ["new"]; }
 @action({ UUID: "com.patrick.agentctl.workspace" })
@@ -213,7 +209,7 @@ class ReasoningDial extends SingletonAction {
       }
       if (!result) return;
       await reasoningPoller.show(result);
-      if (result.outcome !== "applied") await target.showAlert();
+      if (result.outcome === "rejected") await target.showAlert();
     } catch {
       await target.setFeedback({ title: "Reasoning", value: "Unknown" });
       await target.showAlert();
@@ -222,18 +218,21 @@ class ReasoningDial extends SingletonAction {
 }
 
 function reasoningValue(result: ReasoningResult): string {
-  if (!result.effective) return result.outcome === "rejected" ? "Unknown" : result.display;
-  return result.effective === "xhigh"
-    ? "XHigh"
-    : `${result.effective[0]?.toUpperCase() ?? ""}${result.effective.slice(1)}`;
+  return result.effective === "Extra High" ? "XHigh" : result.display;
 }
 
-function slotTitle(session: SessionRecord, pinned: boolean): string {
-  const provider = compact(session.provider ?? session.harness, 9);
-  const identifier = compact(session.repository ?? session.title, 12);
-  const state = stateGlyph(session.state);
-  return `${pinned ? "◆" : state} ${provider}\n${identifier}`;
+function slotTitle(session: SessionRecord): string {
+  const provider = compact(PROVIDER_LABELS[session.provider] ?? session.provider, 9);
+  const identifier = compact(session.project || session.title, 12);
+  return `${session.pinned ? "◆" : stateGlyph(session.state)} ${provider}\n${identifier}`;
 }
+
+const PROVIDER_LABELS: Record<string, string> = {
+  claudeAgent: "Claude",
+  codex: "Codex",
+  pi: "Pi",
+  opencode: "OpenCode",
+};
 
 function compact(value: string, maximum: number): string {
   const normalized = value.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
@@ -248,10 +247,8 @@ streamDeck.actions.registerAction(new SessionSlot1());
 streamDeck.actions.registerAction(new SessionSlot2());
 streamDeck.actions.registerAction(new SessionSlot3());
 streamDeck.actions.registerAction(new SessionSlot4());
-streamDeck.actions.registerAction(new FocusPi());
 streamDeck.actions.registerAction(new FocusT3());
 streamDeck.actions.registerAction(new LaunchT3());
-streamDeck.actions.registerAction(new FocusClaude());
 streamDeck.actions.registerAction(new NewSession());
 streamDeck.actions.registerAction(new OpenWorkspace());
 streamDeck.actions.registerAction(new ReasoningDial());
