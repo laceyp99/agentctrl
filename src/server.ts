@@ -4,6 +4,7 @@ import { watchFile, unwatchFile } from "node:fs";
 import { jsonSuccess, type JsonFailure } from "./core/contract.js";
 import { toAgentctlError } from "./core/errors.js";
 import { parseCommandLine, type CommandDispatcher } from "./dispatcher.js";
+import { nullLogger, type Logger } from "./logging.js";
 
 export const AGENTCTL_PIPE = "\\\\.\\pipe\\agentctl";
 
@@ -11,9 +12,10 @@ export function serveDispatcher(
   dispatcher: CommandDispatcher,
   pipeName = AGENTCTL_PIPE,
   reloadFile: string | null = null,
+  logger: Logger = nullLogger,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
-    const server = createServer((socket) => handleSocket(socket, dispatcher));
+    const server = createServer((socket) => handleSocket(socket, dispatcher, logger));
     let closing = false;
     const close = () => {
       if (closing) return;
@@ -36,7 +38,7 @@ export function serveDispatcher(
   });
 }
 
-function handleSocket(socket: Socket, dispatcher: CommandDispatcher): void {
+function handleSocket(socket: Socket, dispatcher: CommandDispatcher, logger: Logger): void {
   socket.setEncoding("utf8");
   let buffer = "";
   socket.on("data", (chunk: string) => {
@@ -45,22 +47,31 @@ function handleSocket(socket: Socket, dispatcher: CommandDispatcher): void {
     const newline = buffer.indexOf("\n");
     if (newline < 0) return;
     const line = buffer.slice(0, newline);
-    void dispatchLine(line, dispatcher).then((result) => socket.end(`${JSON.stringify(result)}\n`));
+    void dispatchLine(line, dispatcher, logger).then((result) => socket.end(`${JSON.stringify(result)}\n`));
   });
 }
 
-async function dispatchLine(line: string, dispatcher: CommandDispatcher) {
+async function dispatchLine(line: string, dispatcher: CommandDispatcher, logger: Logger) {
+  const startedAt = performance.now();
+  let command: string | null = null;
   try {
     const value = JSON.parse(line) as { readonly argv?: unknown };
     if (!Array.isArray(value.argv) || !value.argv.every((item) => typeof item === "string")) {
       throw new Error("Request argv must be an array of strings.");
     }
-    return jsonSuccess(await dispatcher.dispatch(parseCommandLine(value.argv)));
+    const request = parseCommandLine(value.argv);
+    command = request.command;
+    return jsonSuccess(await dispatcher.dispatch(request));
   } catch (error) {
     const normalized = toAgentctlError(error);
     return {
       ok: false,
       error: { code: normalized.code, message: normalized.message, details: normalized.details },
     } satisfies JsonFailure;
+  } finally {
+    const durationMs = performance.now() - startedAt;
+    if (durationMs >= 250) {
+      logger.info("Bridge command completed.", { command, durationMs: Math.round(durationMs) });
+    }
   }
 }

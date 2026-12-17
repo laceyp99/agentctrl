@@ -12,7 +12,7 @@ async function main(): Promise<void> {
     const request = parseCommandLine(process.argv.slice(2));
     const application = await createApplication(process.env);
     if (request.command === "serve") {
-      await serveDispatcher(application.controller.dispatcher, undefined, fileURLToPath(import.meta.url));
+      await serveDispatcher(application.controller.dispatcher, undefined, fileURLToPath(import.meta.url), application.logger);
       return;
     }
     const result = jsonSuccess(await application.controller.dispatcher.dispatch(request));

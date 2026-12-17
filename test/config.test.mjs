@@ -11,7 +11,7 @@ test("config defaults are safe for the installed Windows workflow", () => {
   assert.equal(config.editor.command, "code.cmd");
   assert.equal(config.adapters.t3.runtimeFile, "C:\\Users\\Test\\.t3\\userdata\\server-runtime.json");
   assert.equal(config.adapterTimeoutMs, 3_000);
-  assert.equal(config.adapters.t3.timeoutMs, 15_000);
+  assert.equal(config.adapters.t3.timeoutMs, 30_000);
 });
 
 test("config loading merges only known validated fields", async () => {

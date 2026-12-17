@@ -7,6 +7,8 @@ import type { AdapterRegistry } from "../adapters/registry.js";
 import type { Logger } from "../logging.js";
 import type { ControllerState, StateStore } from "../state.js";
 
+const SLOT_CACHE_MAX_AGE_MS = 5_000;
+
 export interface AggregatedSessions {
   readonly slots: readonly NormalizedSession[];
   readonly all: readonly NormalizedSession[];
@@ -21,6 +23,8 @@ export class SessionAggregator {
   readonly #config: AgentctlConfig;
   readonly #paths: AgentctlPaths;
   readonly #logger: Logger;
+  #lastResult: { readonly value: AggregatedSessions; readonly completedAt: number } | null = null;
+  #refreshInFlight: Promise<AggregatedSessions> | null = null;
 
   constructor(options: {
     readonly registry: AdapterRegistry;
@@ -37,6 +41,20 @@ export class SessionAggregator {
   }
 
   async refresh(now = new Date()): Promise<AggregatedSessions> {
+    if (this.#refreshInFlight) return this.#refreshInFlight;
+    const request = this.#collect(now).then((result) => {
+      this.#lastResult = { value: result, completedAt: Date.now() };
+      return result;
+    });
+    this.#refreshInFlight = request;
+    try {
+      return await request;
+    } finally {
+      if (this.#refreshInFlight === request) this.#refreshInFlight = null;
+    }
+  }
+
+  async #collect(now: Date): Promise<AggregatedSessions> {
     const [collection, previousState] = await Promise.all([
       this.#registry.collectSessions({
         config: this.#config,
@@ -70,7 +88,10 @@ export class SessionAggregator {
     if (!Number.isInteger(slot) || slot < 1 || slot > 4) {
       throw new AgentctlError("INVALID_ARGUMENT", "Session slot must be an integer from 1 through 4.", { slot });
     }
-    const result = await this.refresh();
+    const cached = this.#lastResult;
+    const result = cached && Date.now() - cached.completedAt <= SLOT_CACHE_MAX_AGE_MS
+      ? cached.value
+      : await this.refresh();
     const session = result.slots[slot - 1];
     if (!session) throw new AgentctlError("NOT_FOUND", `Session slot ${slot} is empty.`, { slot });
     return session;

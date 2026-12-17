@@ -43,3 +43,16 @@ test("Windows platform accepts a foreground T3 thread with a temporarily hidden 
     executionMode: null,
   });
 });
+
+test("Windows platform sends a shortcut through the same focus helper invocation", async () => {
+  const calls = [];
+  const runner = {
+    run: async (command, arguments_) => {
+      calls.push([command, arguments_]);
+      return { exitCode: 0, stdout: "true", stderr: "" };
+    },
+  };
+  const platform = new NativeWindowsPlatform(runner);
+  assert.equal(await platform.focusProcess("T3 Code (Nightly)", "^1"), true);
+  assert.deepEqual(calls[0][1].slice(-4), ["-ProcessName", "T3 Code (Nightly)", "-Shortcut", "^1"]);
+});

@@ -18,7 +18,7 @@ existing profile is preserved:
 | Dial 1 | Reasoning |
 | Dials 2-4 | Unassigned |
 
-Session keys refresh every two seconds. Their first line shows pin/state plus harness or provider;
+Session keys refresh every three seconds. Their first line shows pin/state plus harness or provider;
 their second line is a short safe repository or session identifier. The state marks are:
 
 | Mark | Meaning |

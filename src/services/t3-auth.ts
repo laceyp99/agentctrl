@@ -13,7 +13,7 @@ export interface T3AuthorizationResult {
 }
 
 export function t3ExecutablePath(localAppData: string): string {
-  return join(localAppData, "Programs", "t3code", "T3 Code (Alpha).exe");
+  return join(localAppData, "Programs", "t3code", "T3 Code (Nightly).exe");
 }
 
 export async function authorizeT3(options: {

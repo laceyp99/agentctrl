@@ -111,7 +111,7 @@ export class T3Adapter implements HarnessAdapter {
   }
 
   async focus(_context: AdapterContext): Promise<AdapterActionResult> {
-    const focused = await this.#platform.focusProcess("T3 Code (Alpha)");
+    const focused = await this.#platform.focusProcess("T3 Code (Nightly)");
     if (!focused) throw new AgentctlError("UNAVAILABLE", "T3 Code does not have a focusable window.");
     return { harness: "t3", action: "focus", message: "Focused T3 Code.", verified: true };
   }
@@ -137,8 +137,8 @@ export class T3Adapter implements HarnessAdapter {
   }
 
   async newSession(context: AdapterContext): Promise<AdapterActionResult> {
-    await this.focus(context);
-    await this.#platform.sendShortcut("^n");
+    const focused = await this.#platform.focusProcess("T3 Code (Nightly)", "^n");
+    if (!focused) throw new AgentctlError("UNAVAILABLE", "T3 Code does not have a focusable window.");
     return {
       harness: "t3",
       action: "new",
@@ -161,8 +161,8 @@ export class T3Adapter implements HarnessAdapter {
         { sessionId: session.id },
       );
     }
-    await this.focus(context);
-    await this.#platform.sendShortcut(`^${index}`);
+    const focused = await this.#platform.focusProcess("T3 Code (Nightly)", `^${index}`);
+    if (!focused) throw new AgentctlError("UNAVAILABLE", "T3 Code does not have a focusable window.");
     return {
       harness: "t3",
       action: "open-session",

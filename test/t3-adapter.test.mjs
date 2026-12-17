@@ -109,10 +109,9 @@ test("T3 reasoning changes always disable Fast and verify effective readback", a
       return { sequence: 2 };
     },
   };
-  const shortcuts = [];
+  const focusCalls = [];
   const platform = {
-    focusProcess: async () => true,
-    sendShortcut: async (shortcut) => { shortcuts.push(shortcut); },
+    focusProcess: async (...arguments_) => { focusCalls.push(arguments_); return true; },
   };
   const adapter = new T3Adapter({
     client,
@@ -129,7 +128,7 @@ test("T3 reasoning changes always disable Fast and verify effective readback", a
     { id: "reasoningEffort", value: "xhigh" },
   ]);
   await adapter.openSession(sessions[0], context());
-  assert.deepEqual(shortcuts, ["^1"]);
+  assert.deepEqual(focusCalls, [["T3 Code (Nightly)", "^1"]]);
 });
 
 test("T3 reasoning follows the foreground composer before stored thread metadata", async () => {

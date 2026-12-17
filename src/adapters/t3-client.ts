@@ -156,6 +156,7 @@ export class T3Client {
     path: string,
     init: { readonly method?: string; readonly body?: string } = {},
   ): Promise<T> {
+    const startedAt = performance.now();
     const runtime = await this.runtime(context);
     const token = await loadT3Token(context);
     let response: Response;
@@ -171,25 +172,40 @@ export class T3Client {
         signal: context.signal,
       });
     } catch (error) {
+      logSlowT3Request(context, path, startedAt);
       if (context.signal.aborted) throw new AgentctlError("TIMEOUT", "The T3 request was cancelled.");
       throw new AgentctlError("UNAVAILABLE", "Could not connect to the local T3 server.", {}, { cause: error });
     }
     if (response.status === 401 || response.status === 403) {
+      logSlowT3Request(context, path, startedAt);
       throw new AgentctlError("AUTH_REQUIRED", "T3 rejected the agentctl bearer session.", {
         status: response.status,
       });
     }
     if (!response.ok) {
+      logSlowT3Request(context, path, startedAt);
       throw new AgentctlError("EXTERNAL_FAILURE", "The T3 orchestration API rejected the request.", {
         status: response.status,
       });
     }
     try {
-      return await response.json() as T;
+      const value = await response.json() as T;
+      logSlowT3Request(context, path, startedAt);
+      return value;
     } catch (error) {
+      logSlowT3Request(context, path, startedAt);
       throw new AgentctlError("EXTERNAL_FAILURE", "T3 returned invalid orchestration data.", {}, { cause: error });
     }
   }
+}
+
+function logSlowT3Request(context: AdapterContext, path: string, startedAt: number): void {
+  const durationMs = performance.now() - startedAt;
+  if (durationMs < 250) return;
+  context.logger.info("T3 orchestration request completed.", {
+    path,
+    durationMs: Math.round(durationMs),
+  });
 }
 
 export async function loadT3Token(context: AdapterContext): Promise<string> {

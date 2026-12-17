@@ -54,7 +54,7 @@ export function defaultConfig(environment: NodeJS.ProcessEnv = process.env): Age
       t3: {
         enabled: true,
         runtimeFile: join(profile, ".t3", "userdata", "server-runtime.json"),
-        timeoutMs: 15_000,
+        timeoutMs: 30_000,
       },
       claude: { enabled: true },
     },

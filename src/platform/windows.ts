@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { AgentctlError } from "../core/errors.js";
 import type { ReasoningLevel } from "../core/reasoning.js";
+import { nullLogger, type Logger } from "../logging.js";
 import type { CommandRunner } from "./process.js";
 
 export interface T3UiReasoningState {
@@ -13,7 +14,7 @@ export interface T3UiReasoningState {
 }
 
 export interface WindowsPlatform {
-  focusProcess(processName: string): Promise<boolean>;
+  focusProcess(processName: string, shortcut?: string): Promise<boolean>;
   focusTerminalTab(marker: string): Promise<boolean>;
   sendShortcut(shortcut: string): Promise<void>;
   openWorkspace(path: string, editorCommand: string, editorArguments: readonly string[]): void;
@@ -25,16 +26,21 @@ export interface WindowsPlatform {
 export class NativeWindowsPlatform implements WindowsPlatform {
   readonly #runner: CommandRunner;
   readonly #scriptDirectory: string;
+  readonly #logger: Logger;
 
   constructor(runner: CommandRunner, scriptDirectory = fileURLToPath(
     new URL("../../scripts/windows/", import.meta.url),
-  )) {
+  ), logger: Logger = nullLogger) {
     this.#runner = runner;
     this.#scriptDirectory = scriptDirectory;
+    this.#logger = logger;
   }
 
-  async focusProcess(processName: string): Promise<boolean> {
-    return this.#booleanScript("focus-process.ps1", ["-ProcessName", processName]);
+  async focusProcess(processName: string, shortcut?: string): Promise<boolean> {
+    return this.#booleanScript("focus-process.ps1", [
+      "-ProcessName", processName,
+      ...(shortcut ? ["-Shortcut", shortcut] : []),
+    ]);
   }
 
   async focusTerminalTab(marker: string): Promise<boolean> {
@@ -97,10 +103,20 @@ export class NativeWindowsPlatform implements WindowsPlatform {
     } catch (error) {
       throw new AgentctlError("CONFIGURATION", `Missing Windows helper '${name}'.`, { script }, { cause: error });
     }
-    return this.#runner.run("powershell.exe", [
+    const startedAt = performance.now();
+    const result = await this.#runner.run("powershell.exe", [
       "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
       ...arguments_,
     ], { timeoutMs: 5_000 });
+    const durationMs = performance.now() - startedAt;
+    if (durationMs >= 250) {
+      this.#logger.info("Windows helper completed.", {
+        helper: name,
+        durationMs: Math.round(durationMs),
+        exitCode: result.exitCode,
+      });
+    }
+    return result;
   }
 }
 

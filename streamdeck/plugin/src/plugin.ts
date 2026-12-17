@@ -12,6 +12,8 @@ import streamDeck, {
 import { requestBridge } from "./bridge.js";
 import type { ReasoningResult, SessionRecord, SessionsResult } from "./contracts.js";
 
+const POLL_INTERVAL_MS = 3_000;
+
 interface TitleTarget {
   setTitle(title: string): Promise<void>;
 }
@@ -30,7 +32,7 @@ class SessionPoller {
     const targets = this.#subscribers.get(slot) ?? new Map<string, TitleTarget>();
     targets.set(id, target);
     this.#subscribers.set(slot, targets);
-    if (!this.#timer) this.#timer = setInterval(() => void this.refresh(), 2_000);
+    if (!this.#timer) this.#timer = setInterval(() => void this.refresh(), POLL_INTERVAL_MS);
     void this.refresh();
   }
 
@@ -73,7 +75,7 @@ class ReasoningPoller {
 
   subscribe(id: string, target: FeedbackTarget): void {
     this.#subscribers.set(id, target);
-    if (!this.#timer) this.#timer = setInterval(() => void this.refresh(), 2_000);
+    if (!this.#timer) this.#timer = setInterval(() => void this.refresh(), POLL_INTERVAL_MS);
     void this.refresh();
   }
 

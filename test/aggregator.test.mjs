@@ -75,6 +75,39 @@ test("aggregator excludes completed sessions older than ten minutes", async () =
   }
 });
 
+test("concurrent refreshes share work and slot lookup uses the recent rendered assignment", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "agentctl-aggregate-"));
+  const paths = resolveAgentctlPaths(directory);
+  const current = sessionFixture({ id: "pi:current", harness: "pi", state: "waiting" });
+  let calls = 0;
+  const delayedAdapter = {
+    id: "pi",
+    capabilities: async () => ({}),
+    listSessions: async () => {
+      calls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return [current];
+    },
+    doctor: async () => ({ harness: "pi", available: true, authenticated: null, liveSessions: 1, warnings: [], details: {} }),
+  };
+  const aggregator = new SessionAggregator({
+    registry: new AdapterRegistry([delayedAdapter]),
+    stateStore: new StateStore(paths, nullLogger),
+    config: defaultConfig(),
+    paths,
+    logger: nullLogger,
+  });
+  try {
+    const [first, second] = await Promise.all([aggregator.refresh(), aggregator.refresh()]);
+    assert.equal(calls, 1);
+    assert.strictEqual(first, second);
+    assert.equal((await aggregator.getSlot(1)).id, current.id);
+    assert.equal(calls, 1);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("verified live data wins over inferred duplicates", () => {
   const inferred = sessionFixture({ id: "pi:same", confidence: "inferred", state: "completed" });
   const verified = sessionFixture({ id: "pi:same", confidence: "verified", state: "running" });

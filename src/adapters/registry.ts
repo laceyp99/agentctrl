@@ -29,6 +29,7 @@ export class AdapterRegistry {
 
   async collectSessions(baseContext: Omit<AdapterContext, "signal">): Promise<AdapterCollection> {
     const results = await Promise.all(this.list().map(async (adapter) => {
+      const startedAt = performance.now();
       try {
         const sessions = await runWithTimeout(
           (signal) => adapter.listSessions({ ...baseContext, signal }),
@@ -37,8 +38,10 @@ export class AdapterRegistry {
             : baseContext.config.adapterTimeoutMs,
           adapter.id,
         );
+        logSlowCollection(baseContext.logger, adapter.id, performance.now() - startedAt, sessions.length);
         return { sessions, failure: null };
       } catch (error) {
+        logSlowCollection(baseContext.logger, adapter.id, performance.now() - startedAt, 0);
         return { sessions: [], failure: adapterFailure(adapter.id, error, baseContext.logger) };
       }
     }));
@@ -47,6 +50,15 @@ export class AdapterRegistry {
       failures: results.flatMap((result) => result.failure ? [result.failure] : []),
     };
   }
+}
+
+function logSlowCollection(logger: Logger, harness: HarnessId, durationMs: number, sessionCount: number): void {
+  if (durationMs < 250) return;
+  logger.info("Adapter session collection completed.", {
+    harness,
+    durationMs: Math.round(durationMs),
+    sessionCount,
+  });
 }
 
 export async function runWithTimeout<T>(

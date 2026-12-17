@@ -30,6 +30,10 @@ $windows = $desktop.FindAll(
     [System.Windows.Automation.TreeScope]::Children,
     [System.Windows.Automation.Condition]::TrueCondition
 )
+$tabCondition = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+    [System.Windows.Automation.ControlType]::TabItem
+)
 
 $match = $null
 $matchWindow = $null
@@ -37,11 +41,10 @@ foreach ($window in $windows) {
     if ($terminalProcessIds -notcontains $window.Current.ProcessId) { continue }
     $elements = $window.FindAll(
         [System.Windows.Automation.TreeScope]::Descendants,
-        [System.Windows.Automation.Condition]::TrueCondition
+        $tabCondition
     )
     foreach ($element in $elements) {
-        if ($element.Current.ControlType -eq [System.Windows.Automation.ControlType]::TabItem -and
-            $element.Current.Name.Contains($Marker)) {
+        if ($element.Current.Name.Contains($Marker)) {
             $match = $element
             $matchWindow = $window
             break

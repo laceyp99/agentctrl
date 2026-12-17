@@ -11,7 +11,7 @@ public static class AgentctlT3Foreground {
 
 function Get-T3ReasoningState {
     $foregroundHandle = [AgentctlT3Foreground]::GetForegroundWindow().ToInt32()
-    $t3ProcessIds = @(Get-Process -Name 'T3 Code (Alpha)' -ErrorAction SilentlyContinue |
+    $t3ProcessIds = @(Get-Process -Name 'T3 Code (Nightly)' -ErrorAction SilentlyContinue |
         Select-Object -ExpandProperty Id)
     if ($t3ProcessIds.Count -eq 0) { return $null }
 

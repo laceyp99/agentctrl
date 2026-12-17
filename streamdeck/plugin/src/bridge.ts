@@ -3,6 +3,7 @@ import { createConnection } from "node:net";
 
 const PIPE_NAME = "\\\\.\\pipe\\agentctl";
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+const REQUEST_TIMEOUT_MS = 40_000;
 
 interface BridgeFailure {
   readonly ok: false;
@@ -33,7 +34,7 @@ function requestOnce<T>(argv: readonly string[]): Promise<BridgeResult<T>> {
   return new Promise((resolve, reject) => {
     const socket = createConnection(PIPE_NAME);
     socket.setEncoding("utf8");
-    socket.setTimeout(25_000, () => socket.destroy(new Error("agentctl bridge timed out")));
+    socket.setTimeout(REQUEST_TIMEOUT_MS, () => socket.destroy(new Error("agentctl bridge timed out")));
     let buffer = "";
     socket.once("connect", () => socket.write(`${JSON.stringify({ argv })}\n`));
     socket.on("data", (chunk: string) => {

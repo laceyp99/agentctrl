@@ -19,7 +19,7 @@ export async function createApplication(environment: NodeJS.ProcessEnv) {
   const config = await loadConfig(paths, environment);
   const logger = new JsonLineLogger({ file: paths.logFile });
   const runner = new NodeCommandRunner();
-  const platform = new NativeWindowsPlatform(runner);
+  const platform = new NativeWindowsPlatform(runner, undefined, logger);
   const homeDirectory = environment.USERPROFILE || homedir();
   const localAppData = environment.LOCALAPPDATA || `${homeDirectory}\\AppData\\Local`;
   const registry = new AdapterRegistry([
