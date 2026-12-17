@@ -12,8 +12,14 @@ export interface T3AuthorizationResult {
   readonly secretFile: string;
 }
 
+/** Windows process name of the installed T3 Code Nightly desktop app. */
+export const T3_PROCESS_NAME = "T3 Code (Nightly)";
+
+/** The only T3 permissions agentctl needs: read threads and run thread commands. */
+export const T3_TOKEN_SCOPES = ["orchestration:read", "orchestration:operate"] as const;
+
 export function t3ExecutablePath(localAppData: string): string {
-  return join(localAppData, "Programs", "t3code", "T3 Code (Nightly).exe");
+  return join(localAppData, "Programs", "t3code", `${T3_PROCESS_NAME}.exe`);
 }
 
 export async function authorizeT3(options: {
@@ -25,7 +31,7 @@ export async function authorizeT3(options: {
 }): Promise<T3AuthorizationResult> {
   const installation = join(options.localAppData, "Programs", "t3code");
   const electron = t3ExecutablePath(options.localAppData);
-  const archive = join(installation, "resources", "app.asar");
+  const archive = join(installation, "resources", "server.asar");
   const serverEntry = join(archive, "apps", "server", "dist", "bin.mjs");
   try {
     await Promise.all([access(electron), access(archive)]);
@@ -41,6 +47,7 @@ export async function authorizeT3(options: {
     "--base-dir", baseDirectory,
     "--ttl", "365d",
     "--label", "agentctl",
+    ...T3_TOKEN_SCOPES.flatMap((scope) => ["--scope", scope]),
     "--token-only",
     "--log-level", "none",
   ], {

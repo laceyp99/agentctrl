@@ -12,7 +12,7 @@ test("T3 authorization stores the token without returning it", async () => {
   const localAppData = join(directory, "local");
   const installation = join(localAppData, "Programs", "t3code");
   const electron = join(installation, "T3 Code (Nightly).exe");
-  const archive = join(installation, "resources", "app.asar");
+  const archive = join(installation, "resources", "server.asar");
   const paths = resolveAgentctlPaths(join(directory, "agentctl"));
   const calls = [];
   const runner = {
@@ -36,6 +36,9 @@ test("T3 authorization stores the token without returning it", async () => {
     assert.equal(result.authorized, true);
     assert.equal(calls[0].environment.ELECTRON_RUN_AS_NODE, "1");
     assert.ok(calls[0].args.includes("--token-only"));
+    assert.ok(calls[0].args[0].includes("server.asar"));
+    const scopes = calls[0].args.flatMap((value, index, all) => (all[index - 1] === "--scope" ? [value] : []));
+    assert.deepEqual(scopes, ["orchestration:read", "orchestration:operate"]);
     const secrets = JSON.parse(await readFile(paths.secretFile, "utf8"));
     assert.equal(secrets.t3BearerToken, "x".repeat(64));
   } finally {
