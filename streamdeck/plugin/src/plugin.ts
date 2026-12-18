@@ -20,8 +20,10 @@ const ACTIVE_HOLD_MS = 2_000;
 // changes made in T3 itself almost immediately.
 const REASONING_POLL_MS = 1_000;
 
-interface TitleTarget {
+interface KeyTarget {
   setTitle(title: string): Promise<void>;
+  /** No image restores the manifest's default. */
+  setImage(image?: string): Promise<void>;
 }
 
 interface FeedbackTarget {
@@ -30,15 +32,18 @@ interface FeedbackTarget {
 }
 
 class SessionPoller {
-  readonly #subscribers = new Map<number, Map<string, TitleTarget>>();
+  readonly #subscribers = new Map<number, Map<string, KeyTarget>>();
   readonly #sessions = new Map<number, SessionRecord>();
+  readonly #images = new Map<number, string>();
+  /** The image each key last got, so polls only send images that changed. */
+  readonly #drawnImages = new Map<string, string | undefined>();
   #activeId: string | null = null;
   #activeHeldUntil = 0;
   #timer: NodeJS.Timeout | null = null;
   #inFlight: Promise<void> | null = null;
 
-  subscribe(slot: number, id: string, target: TitleTarget): void {
-    const targets = this.#subscribers.get(slot) ?? new Map<string, TitleTarget>();
+  subscribe(slot: number, id: string, target: KeyTarget): void {
+    const targets = this.#subscribers.get(slot) ?? new Map<string, KeyTarget>();
     targets.set(id, target);
     this.#subscribers.set(slot, targets);
     if (!this.#timer) this.#timer = setInterval(() => void this.refresh(), SESSION_POLL_MS);
@@ -47,6 +52,7 @@ class SessionPoller {
 
   unsubscribe(slot: number, id: string): void {
     this.#subscribers.get(slot)?.delete(id);
+    this.#drawnImages.delete(id);
     if ([...this.#subscribers.values()].every((targets) => targets.size === 0) && this.#timer) {
       clearInterval(this.#timer);
       this.#timer = null;
@@ -73,15 +79,20 @@ class SessionPoller {
 
   async #update(): Promise<void> {
     try {
-      const result = await requestBridge<SessionsResult>(["sessions", "--json"]);
+      const result = await requestBridge<SessionsResult>(["sessions", "--json", "--images"]);
       this.#sessions.clear();
-      for (const entry of result.slots) this.#sessions.set(entry.slot, entry.session);
+      this.#images.clear();
+      for (const entry of result.slots) {
+        this.#sessions.set(entry.slot, entry.session);
+        if (entry.image) this.#images.set(entry.slot, `data:image/png;base64,${entry.image}`);
+      }
       if (Date.now() >= this.#activeHeldUntil) this.#activeId = result.activeSessionId;
       await this.#draw();
     } catch {
       this.#sessions.clear();
+      this.#images.clear();
       await Promise.all([...this.#subscribers.values()].flatMap((targets) =>
-        [...targets.values()].map((target) => target.setTitle("agentctl\nOffline")),
+        [...targets].map(([id, target]) => Promise.all([target.setTitle("agentctl\nOffline"), this.#drawImage(id, target, undefined)])),
       ));
     }
   }
@@ -90,8 +101,15 @@ class SessionPoller {
     for (const [slot, targets] of this.#subscribers) {
       const session = this.#sessions.get(slot);
       const title = session ? slotTitle(session, session.id === this.#activeId) : `${slot}\nEmpty`;
-      await Promise.all([...targets.values()].map((target) => target.setTitle(title)));
+      const image = this.#images.get(slot);
+      await Promise.all([...targets].map(([id, target]) => Promise.all([target.setTitle(title), this.#drawImage(id, target, image)])));
     }
+  }
+
+  async #drawImage(id: string, target: KeyTarget, image: string | undefined): Promise<void> {
+    if (this.#drawnImages.has(id) && this.#drawnImages.get(id) === image) return;
+    this.#drawnImages.set(id, image);
+    await target.setImage(image);
   }
 }
 
@@ -322,20 +340,17 @@ class ReasoningDial extends SingletonAction {
   }
 }
 
-/** Line one: state mark and provider. Line two: project, with "●" when T3 is showing this thread. */
+/**
+ * Line one: project, with "●" when T3 is showing this thread. Line two: state mark and thread
+ * title, which tells apart threads of one project. The key image above holds the card's project
+ * and provider icons, so the title sits at the bottom of the key.
+ */
 function slotTitle(session: SessionRecord, active: boolean): string {
-  const provider = compact(PROVIDER_LABELS[session.provider] ?? session.provider, 9);
-  const identifier = session.project || session.title;
-  const second = active ? `● ${compact(identifier, 10)}` : compact(identifier, 12);
-  return `${session.pinned ? "◆" : stateGlyph(session.state)} ${provider}\n${second}`;
+  // "owner/repo" projects keep the repository name; the icon already says which project it is.
+  const project = session.project.slice(session.project.lastIndexOf("/") + 1);
+  const first = active ? `● ${compact(project, 10)}` : compact(project, 12);
+  return `${first}\n${session.pinned ? "◆" : stateGlyph(session.state)} ${compact(session.title, 9)}`;
 }
-
-const PROVIDER_LABELS: Record<string, string> = {
-  claudeAgent: "Claude",
-  codex: "Codex",
-  pi: "Pi",
-  opencode: "OpenCode",
-};
 
 function compact(value: string, maximum: number): string {
   const normalized = value.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();

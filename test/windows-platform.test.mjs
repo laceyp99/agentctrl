@@ -85,3 +85,12 @@ test("composer reads and changes are checked before the controller sees them", a
   await assert.rejects(platformAnswering({ model: 3 }).readT3Reasoning(), (error) => error.code === "EXTERNAL_FAILURE");
   await assert.rejects(platformAnswering({ opened: "yes" }).openT3Thread("a", "b"), (error) => error.code === "EXTERNAL_FAILURE");
 });
+
+test("sidebar cards are checked, and no window means no cards", async () => {
+  const card = { title: "Audit", project: "repo", environment: "dev-vm", status: "Working", pinned: false, active: true, image: null };
+  const calls = [];
+  assert.deepEqual(await platformAnswering({ cards: [card] }, calls).readT3Sidebar(4), [card]);
+  assert.deepEqual(calls, [["sidebar", { count: 4, images: true }]]);
+  assert.equal(await platformAnswering(null).readT3Sidebar(4), null);
+  await assert.rejects(platformAnswering({ cards: [{ ...card, active: "yes" }] }).readT3Sidebar(4), (error) => error.code === "EXTERNAL_FAILURE");
+});

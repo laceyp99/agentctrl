@@ -44,8 +44,22 @@ orchestration:operate` explicitly. Revoked tokens return `401` with `session_rev
   - Window: named `<project title> / <thread title>` for the thread it is showing. After a sidebar
     click it changes in roughly 0.3 to 0.5 seconds, and the composer follows up to about 0.35
     seconds later.
-  - Sidebar rows: `Button` named `<thread title>, <project title>` with the Invoke pattern. While a
-    thread is busy its row reads `<thread title>, Working, <project title>`.
+  - Sidebar rows (thread cards): `Button` named `<thread title>, <project title>` with the Invoke
+    pattern and a class starting `group/sidebar-row`; the open thread's class also contains
+    `bg-sidebar-row-active`. Cards with a status read `<thread title>, <status>, <project title>`.
+    The statuses T3's client defines are Working, Connecting, Waiting (on its own subagents or
+    background tasks), Pending Approval, Awaiting Input, Plan Ready, Guest Request, Failed, and
+    Completed; the app also showed `Done` for a finished thread that had not been opened yet.
+  - Inside a card, only the raw view has the card's `Text` parts: project, title, then the backend
+    name (this PC's name, or a remote such as `dev-vm`). Pinned cards also hold an `Unpin thread`
+    button. PR links are `Hyperlink`s holding their number as more `Text`.
+  - Remote backends' threads appear in the sidebar but not in this PC's
+    `/api/orchestration/shell`.
+  - Card icons are not in the UI Automation tree. The project icon is about 18 CSS pixels wide,
+    centered 22 CSS pixels in from the card's left edge and level with the project name. The
+    provider icon is the same size, 22 CSS pixels in from the right edge and level with the backend
+    name. `PrintWindow` with `PW_RENDERFULLCONTENT` renders the window, covered or not, in about
+    40 ms.
   - Sidebar groups: `Button` named like `Working 2` or `Settled 695` with ExpandCollapse.
   - Composer model picker: `Button` named `<model>, <level>` (Codex appends ` · Standard` or
     ` · Fast`) with ExpandCollapse. Expanded, it contains a `Group` named `Reasoning` of

@@ -2,8 +2,30 @@
 
 ## Which threads get keys
 
-The four session keys show **active top-level T3 threads**, the same set T3's sidebar shows outside
-its Settled group:
+The four session keys show **the first four thread cards in T3's sidebar**, top to bottom: key 3 is
+the third card you see. That includes threads on a remote backend (a card whose backend line reads,
+for example, `dev-vm`), which this PC's T3 server does not list. Cards inside a collapsed group
+such as **Working** are not visible, so they do not count.
+
+Threads on this PC come with everything T3's server knows about them: provider, state, and
+folders. A remote thread is known only from its card: its title, project, backend, pin, and the
+status word on the card, which sets its state mark:
+
+| Card status | Key state |
+|---|---|
+| Working, Connecting, Waiting (on its own subagents or background tasks) | Running |
+| Pending Approval, Awaiting Input, Plan Ready, Guest Request | Waiting |
+| Failed | Failed |
+| Completed, Done | Completed |
+| none | Idle |
+
+Each key's image is cropped from its card: the project icon at the top left, the provider icon at
+the top right. The open thread's card has a lighter background, and so does its key.
+
+### Without a T3 window
+
+When the sidebar cannot be read, for example while T3 has no window, the keys fall back to this
+PC's **active top-level T3 threads**, the same set T3's sidebar shows outside its Settled group:
 
 - not settled, snoozed, archived, or deleted;
 - not a subagent (child) thread;
@@ -27,9 +49,9 @@ Settling a thread in T3 removes it from the keys; there is no separate agentctl 
 ## Opening a thread
 
 A key press opens the thread the key is showing, by its T3 thread id, so a reshuffle cannot redirect
-the press. The bridge looks the id up in the list the keys were drawn from (refreshing it first only
-when it is more than five seconds old), and the key's `●` marker moves to it at once. The bridge
-then:
+the press. Remote threads get an id made from their backend, project, and title. The bridge looks
+the id up in the list the keys were drawn from (refreshing it first only when it is more than five
+seconds old), and the key's `●` marker moves to it at once. The bridge then:
 
 1. Restores and focuses the T3 window.
 2. Finds the sidebar row named `<title>, <project>` (`<title>, Working, <project>` while the thread
@@ -55,7 +77,12 @@ The bridge keeps one PowerShell UI Automation process (`scripts/windows/t3-ui-ho
 for as long as it runs, and starts it as soon as the bridge launches. Starting PowerShell costs about
 half a second, and finding elements in T3's window another few hundred milliseconds; the helper does
 both once and remembers the window, the composer's picker, and sidebar rows. Reads take a few
-milliseconds, and actions are limited by how fast T3 redraws. A request that gets no answer within
+milliseconds, reading the sidebar cards a few dozen, and actions are limited by how fast T3 redraws.
+
+UI Automation does not expose the icons on a card, so the helper renders T3's window into an image
+(this works while other windows cover T3, not while it is minimized) and crops each icon from its
+place on the card. It keeps each key image for 15 seconds, so most sidebar reads skip the capture.
+A card scrolled out of the list or hidden under the sidebar's footer gets no image. A request that gets no answer within
 eight seconds stops the helper, and the next request starts a fresh one.
 
 ## Reasoning dial

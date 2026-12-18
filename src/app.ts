@@ -28,7 +28,7 @@ export async function createApplication(environment: NodeJS.ProcessEnv) {
     executable: t3ExecutablePath(localAppData),
   });
   const stateStore = new StateStore(paths, logger);
-  const aggregator = new SessionAggregator({ adapter, stateStore, config, paths, logger });
+  const aggregator = new SessionAggregator({ adapter, platform, stateStore, config, paths, logger });
   const controller = new AgentController({
     adapter,
     aggregator,

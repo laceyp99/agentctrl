@@ -2,23 +2,38 @@ import type { AgentctlConfig, AgentctlPaths } from "../config.js";
 import { AgentctlError } from "../core/errors.js";
 import { rankSessions, SESSION_SLOT_COUNT } from "../core/ranking.js";
 import type { Session } from "../core/session.js";
+import { sessionFromCard } from "../core/sidebar.js";
 import { runWithTimeout } from "../core/timeout.js";
 import type { T3Adapter } from "../adapters/t3.js";
 import type { Logger } from "../logging.js";
+import type { WindowsPlatform } from "../platform/windows.js";
 import type { ControllerState, StateStore } from "../state.js";
 
 const SLOT_CACHE_MAX_AGE_MS = 5_000;
 
+export interface SlotEntry {
+  readonly session: Session;
+  /** The key image cropped from the thread's sidebar card, base64 PNG. */
+  readonly image: string | null;
+}
+
 export interface AggregatedSessions {
-  readonly slots: readonly Session[];
+  readonly slots: readonly SlotEntry[];
   readonly all: readonly Session[];
+  /** The thread T3 is showing, when it is in a slot. */
+  readonly activeSessionId: string | null;
   readonly state: ControllerState;
   readonly refreshedAt: string;
 }
 
-/** Ranks T3 sessions and keeps the four key assignments stable between refreshes. */
+/**
+ * Fills the four keys from the top of T3's sidebar, so slot 3 is the third card the user sees,
+ * including threads on remote backends. Without a T3 window to read, the keys fall back to
+ * this PC's threads ranked by what needs attention.
+ */
 export class SessionAggregator {
-  readonly #adapter: T3Adapter;
+  readonly #adapter: Pick<T3Adapter, "listSessions">;
+  readonly #platform: Pick<WindowsPlatform, "readT3Sidebar">;
   readonly #stateStore: StateStore;
   readonly #config: AgentctlConfig;
   readonly #paths: AgentctlPaths;
@@ -27,13 +42,15 @@ export class SessionAggregator {
   #refreshInFlight: Promise<AggregatedSessions> | null = null;
 
   constructor(options: {
-    readonly adapter: T3Adapter;
+    readonly adapter: Pick<T3Adapter, "listSessions">;
+    readonly platform: Pick<WindowsPlatform, "readT3Sidebar">;
     readonly stateStore: StateStore;
     readonly config: AgentctlConfig;
     readonly paths: AgentctlPaths;
     readonly logger: Logger;
   }) {
     this.#adapter = options.adapter;
+    this.#platform = options.platform;
     this.#stateStore = options.stateStore;
     this.#config = options.config;
     this.#paths = options.paths;
@@ -55,21 +72,35 @@ export class SessionAggregator {
   }
 
   async #collect(now: Date): Promise<AggregatedSessions> {
-    const [sessions, previousState] = await Promise.all([
+    const [sessions, cards, previousState] = await Promise.all([
       runWithTimeout(
         (signal) => this.#adapter.listSessions({ config: this.#config, paths: this.#paths, logger: this.#logger, signal }, now),
         this.#config.t3.timeoutMs,
         "T3",
       ),
+      this.#platform.readT3Sidebar(SESSION_SLOT_COUNT).catch((error: unknown) => {
+        this.#logger.warn("Reading T3's sidebar failed; ranking this PC's threads instead.", { error: String(error) });
+        return null;
+      }),
       this.#stateStore.load(),
     ]);
-    const all = rankSessions(sessions, { previousSlotIds: previousState.slotIds });
-    const slots = all.slice(0, SESSION_SLOT_COUNT);
-    const slotIds = slots.map((session) => session.id);
+    const ranked = rankSessions(sessions, { previousSlotIds: previousState.slotIds });
+    const slots: SlotEntry[] = cards
+      ? cards.map((card) => ({ session: sessionFromCard(card, ranked), image: card.image }))
+      : ranked.slice(0, SESSION_SLOT_COUNT).map((session) => ({ session, image: null }));
+    const remote = slots.map((entry) => entry.session).filter((session) => !ranked.some((known) => known.id === session.id));
+    const activeIndex = cards?.findIndex((card) => card.active) ?? -1;
+    const slotIds = slots.map((entry) => entry.session.id);
     const state = equalStrings(slotIds, previousState.slotIds)
       ? previousState
       : await this.#stateStore.updateSlots(slotIds);
-    return { slots, all, state, refreshedAt: now.toISOString() };
+    return {
+      slots,
+      all: [...remote, ...ranked],
+      activeSessionId: slots[activeIndex]?.session.id ?? null,
+      state,
+      refreshedAt: now.toISOString(),
+    };
   }
 
   /** Uses the assignment the keys were last drawn from, so a press opens what the key shows. */
@@ -81,7 +112,7 @@ export class SessionAggregator {
     const result = cached && Date.now() - cached.completedAt <= SLOT_CACHE_MAX_AGE_MS
       ? cached.value
       : await this.refresh();
-    const session = result.slots[slot - 1];
+    const session = result.slots[slot - 1]?.session;
     if (!session) throw new AgentctlError("NOT_FOUND", `Session slot ${slot} is empty.`, { slot });
     return session;
   }

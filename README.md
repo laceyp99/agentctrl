@@ -44,7 +44,7 @@ Deck without touching your profile. Follow [the operations guide](docs/operation
 ## Commands
 
 ```text
-agentctl sessions --json
+agentctl sessions --json [--images]
 agentctl session-slot 1 open
 agentctl open-session <t3-thread-id>
 agentctl focus

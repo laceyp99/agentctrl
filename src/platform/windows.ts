@@ -1,5 +1,6 @@
 import { AgentctlError } from "../core/errors.js";
 import type { ComposerReasoning } from "../core/reasoning.js";
+import type { SidebarCard } from "../core/sidebar.js";
 import type { CommandRunner } from "./process.js";
 
 export interface OpenThreadResult {
@@ -29,8 +30,8 @@ export interface WindowsPlatform {
   focusT3(shortcut?: string): Promise<boolean>;
   openT3Thread(title: string, project: string): Promise<OpenThreadResult>;
   readT3Reasoning(): Promise<ComposerReasoning | null>;
-  /** T3's window title, "<project> / <thread title>" for the thread it is showing. */
-  readT3WindowTitle(): Promise<string | null>;
+  /** The first thread cards of T3's sidebar, top to bottom, or null without a T3 window. */
+  readT3Sidebar(count: number): Promise<readonly SidebarCard[] | null>;
   setT3Reasoning(target: ReasoningTarget): Promise<ComposerChange | null>;
   openWorkspace(path: string, editorCommand: string, editorArguments: readonly string[]): void;
   commandExists(command: string): Promise<boolean>;
@@ -67,9 +68,14 @@ export class NativeWindowsPlatform implements WindowsPlatform {
     return value;
   }
 
-  async readT3WindowTitle(): Promise<string | null> {
-    const value = await this.#host.request("window-title");
-    return typeof value === "string" ? value : null;
+  async readT3Sidebar(count: number): Promise<readonly SidebarCard[] | null> {
+    const value = await this.#host.request("sidebar", { count, images: true });
+    if (value === null) return null;
+    const cards = (value as { readonly cards?: unknown } | undefined)?.cards;
+    if (!Array.isArray(cards) || !cards.every(isSidebarCard)) {
+      throw new AgentctlError("EXTERNAL_FAILURE", "The T3 sidebar helper returned unexpected cards.");
+    }
+    return cards;
   }
 
   async setT3Reasoning(target: ReasoningTarget): Promise<ComposerChange | null> {
@@ -109,6 +115,18 @@ function isOpenThreadResult(value: unknown): value is { readonly opened: boolean
   const item = value as Record<string, unknown>;
   return typeof item.opened === "boolean"
     && (item.reason === null || ["no-window", "not-in-sidebar", "ambiguous"].includes(String(item.reason)));
+}
+
+function isSidebarCard(value: unknown): value is SidebarCard {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  return typeof item.title === "string"
+    && typeof item.project === "string"
+    && typeof item.environment === "string"
+    && (item.status === null || typeof item.status === "string")
+    && typeof item.pinned === "boolean"
+    && typeof item.active === "boolean"
+    && (item.image === null || typeof item.image === "string");
 }
 
 function isComposerReasoning(value: unknown): value is ComposerReasoning {

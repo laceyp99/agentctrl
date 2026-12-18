@@ -3,6 +3,8 @@ export interface SessionRecord {
   readonly provider: string;
   readonly title: string;
   readonly project: string;
+  /** The backend named on the thread's sidebar card, such as `dev-vm`. */
+  readonly environment: string | null;
   readonly state: string;
   readonly reason: string | null;
   readonly pinned: boolean;
@@ -14,6 +16,8 @@ export interface SessionsResult {
   readonly slots: readonly {
     readonly slot: number;
     readonly session: SessionRecord;
+    /** With `--images`: the card's project and provider icons as a base64 PNG key image. */
+    readonly image?: string | null;
   }[];
 }
 

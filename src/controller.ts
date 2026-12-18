@@ -49,7 +49,7 @@ export class AgentController {
   }
 
   #registerCommands(): void {
-    this.dispatcher.register("sessions", async () => this.#sessions());
+    this.dispatcher.register("sessions", async (request) => this.#sessions(request));
     this.dispatcher.register("session-slot", async (request) => this.#sessionSlot(request));
     this.dispatcher.register("open-session", async (request) => this.#openSession(request));
     this.dispatcher.register("focus", async () => this.#adapter.focus());
@@ -61,15 +61,17 @@ export class AgentController {
     this.dispatcher.register("authorize", async (request) => this.#authorize(request));
   }
 
-  async #sessions() {
-    const [result, windowTitle] = await Promise.all([
-      this.#aggregator.refresh(),
-      this.#platform.readT3WindowTitle().catch(() => null),
-    ]);
-    const active = result.all.find((session) => windowTitle === `${session.project} / ${session.title}`);
+  /** `--images` adds each key's image; the Stream Deck plugin asks for them. */
+  async #sessions(request: CommandRequest) {
+    const result = await this.#aggregator.refresh();
+    const images = request.options.images === true;
     return {
-      activeSessionId: active?.id ?? null,
-      slots: result.slots.map((session, index) => ({ slot: index + 1, session })),
+      activeSessionId: result.activeSessionId,
+      slots: result.slots.map((entry, index) => ({
+        slot: index + 1,
+        session: entry.session,
+        ...(images ? { image: entry.image } : {}),
+      })),
       all: result.all,
       refreshedAt: result.refreshedAt,
     };

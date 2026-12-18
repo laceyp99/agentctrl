@@ -4,7 +4,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { release } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,7 +31,7 @@ const LAYOUT = [
 ];
 const KEY_NAMES = LAYOUT.filter((item) => item.controller === "Keypad").map((item) => item.name);
 
-const USAGE = `Usage: npm run plugin:simulate -- [steps...] [--verbose]
+const USAGE = `Usage: npm run plugin:simulate -- [steps...] [--verbose] [--save-images=<folder>]
 
 With no steps, the simulator only shows what the keys and dial display (read-only).
 Steps run in order, each waiting for the plugin to finish:
@@ -43,11 +43,13 @@ Steps run in order, each waiting for the plugin to finish:
 
 press, turn and dial-press act on your real T3 window, exactly like the hardware.
 --verbose also shows the plugin's background polls and its own output.
+--save-images=<folder> writes each key image the plugin sends, as <key>.png.
 Exits with 1 if the plugin alerts, shows Offline, crashes, or a step times out.`;
 
 const startedAt = performance.now();
 const failures = [];
 const display = new Map(LAYOUT.map((item) => [item.name, { title: null, feedback: null }]));
+const imageFolder = process.argv.find((value) => value.startsWith("--save-images="))?.slice("--save-images=".length) ?? null;
 const alerts = [];
 const bridge = { inFlight: 0, requests: 0, lastActivity: 0 };
 let plugin = null;
@@ -161,6 +163,15 @@ function handleMessage(message, names, onRegister) {
       const feedback = Object.entries(message.payload ?? {}).map(([key, value]) => `${key}=${value}`).join(" ");
       if (shown && shown.feedback !== feedback) log(`${name} feedback ${feedback}`);
       if (shown) shown.feedback = feedback;
+      break;
+    }
+    case "setImage": {
+      const image = message.payload?.image ?? "";
+      const png = image.startsWith("data:image/png;base64,") ? Buffer.from(image.slice(22), "base64") : null;
+      log(`${name} image ${png ? `${(png.length / 1024).toFixed(1)} KB PNG` : "default"}`);
+      if (png && imageFolder) {
+        void mkdir(imageFolder, { recursive: true }).then(() => writeFile(join(imageFolder, `${name}.png`), png));
+      }
       break;
     }
     case "showAlert":

@@ -1,0 +1,68 @@
+import type { Session, SessionState } from "./session.js";
+
+/** One thread card in T3's sidebar, top to bottom, as the window helper reads it. */
+export interface SidebarCard {
+  readonly title: string;
+  readonly project: string;
+  /** The backend the thread runs on, as the card shows it: this PC's name, or a remote such as `dev-vm`. */
+  readonly environment: string;
+  /** The status word T3 puts on busy or finished cards, such as `Working` or `Done`. */
+  readonly status: string | null;
+  readonly pinned: boolean;
+  /** T3 is showing this thread. */
+  readonly active: boolean;
+  /** A 144x144 PNG, base64, with the card's project and provider icons. */
+  readonly image: string | null;
+}
+
+interface CardState {
+  readonly state: SessionState;
+  readonly reason: string | null;
+  readonly actionable: boolean;
+}
+
+// T3's sidebar labels. "Waiting" means the thread waits on its own subagents or background
+// tasks, so it is still busy rather than waiting on the user.
+const CARD_STATES: Readonly<Record<string, CardState>> = {
+  "working": { state: "running", reason: null, actionable: false },
+  "connecting": { state: "running", reason: null, actionable: false },
+  "waiting": { state: "running", reason: "background-tasks", actionable: false },
+  "pending approval": { state: "waiting", reason: "needs-approval", actionable: true },
+  "awaiting input": { state: "waiting", reason: "needs-input", actionable: true },
+  "plan ready": { state: "waiting", reason: "plan-ready", actionable: true },
+  "guest request": { state: "waiting", reason: "guest-request", actionable: true },
+  "failed": { state: "failed", reason: "error", actionable: true },
+  "completed": { state: "completed", reason: null, actionable: false },
+  "done": { state: "completed", reason: null, actionable: false },
+};
+
+const IDLE: CardState = { state: "idle", reason: null, actionable: false };
+
+/**
+ * The session a card stands for. Threads on this PC's T3 server come back with everything the
+ * server knows. Threads on a remote backend are only known from the card, so they have no
+ * provider or folder and an id made from what the card shows.
+ */
+export function sessionFromCard(card: SidebarCard, local: readonly Session[]): Session {
+  const known = local.find((session) => session.title === card.title && session.project === card.project);
+  if (known) return { ...known, environment: card.environment };
+  const status = CARD_STATES[card.status?.toLowerCase() ?? ""] ?? IDLE;
+  return {
+    id: cardSessionId(card),
+    provider: "",
+    title: card.title,
+    project: card.project,
+    environment: card.environment,
+    worktreePath: null,
+    workspaceRoot: null,
+    state: status.state,
+    reason: status.reason,
+    actionable: status.actionable,
+    pinned: card.pinned,
+    updatedAt: "",
+  };
+}
+
+export function cardSessionId(card: Pick<SidebarCard, "environment" | "project" | "title">): string {
+  return `card:${card.environment}/${card.project}/${card.title}`;
+}

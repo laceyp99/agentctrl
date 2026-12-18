@@ -14,11 +14,13 @@ export type WorkspaceKind = "worktree" | "workspace";
 export interface Session {
   /** T3 thread id. */
   readonly id: string;
-  /** T3 provider instance, such as `codex`, `claudeAgent`, or `pi`. */
+  /** T3 provider instance, such as `codex`, `claudeAgent`, or `pi`. Empty for threads on a remote backend. */
   readonly provider: string;
   readonly title: string;
   /** T3 project title, as shown after the comma in T3's sidebar rows. */
   readonly project: string;
+  /** The backend named on the thread's sidebar card, when the card was read. */
+  readonly environment: string | null;
   readonly worktreePath: string | null;
   readonly workspaceRoot: string | null;
   readonly state: SessionState;

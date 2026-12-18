@@ -21,9 +21,11 @@ existing profile is preserved:
 The plugin no longer has Focus Pi or Focus Claude actions. If they are still placed in your profile,
 Stream Deck shows them as missing; delete those keys.
 
-Session keys refresh every three seconds. The first line shows a state mark plus the provider
-(`Codex`, `Claude`, `Pi`); the second line is the T3 project name, with `●` in front when T3 is
-showing that thread. The marks are:
+Session keys follow the first four thread cards in T3's sidebar and refresh every three seconds.
+Each key shows the card's project icon (top left) and provider icon (top right). The first line of
+text is the project name, with `●` in front when T3 is showing that thread; the second line is a
+state mark and the thread's title. Keep the slot keys' title alignment at **Bottom** so the text
+sits under the icons. The marks are:
 
 | Mark | Meaning |
 |---|---|
@@ -36,9 +38,9 @@ showing that thread. The marks are:
 
 ## Controls
 
-- A session key moves the `●` to itself at once, opens its thread by clicking the matching row in
-  T3's sidebar, then records it as the selected session. The key confirms once T3 shows the thread,
-  usually within a second.
+- A session key moves the `●` to itself at once, opens its thread by clicking the matching card in
+  T3's sidebar, then records it as the selected session. T3 shows the thread within about a second.
+  The `●` is the confirmation; a key only flashes an alert when the thread could not be opened.
 - Focus T3 brings the existing window forward; Launch T3 starts the app when it is not running.
 - New Session focuses T3 and sends `Ctrl+N`.
 - Open Workspace opens the last pressed session's worktree or project folder in VS Code, otherwise
@@ -100,7 +102,8 @@ npm.cmd run plugin:simulate -- press:slot2 dial-press --verbose
 | `wait:<ms>` | Keeps watching, for example to see a poll update |
 
 Presses and turns act on the real T3 window, exactly like the hardware. `--verbose` adds the
-plugin's background polls and its own output. The run exits with code 1 when a key or the dial
+plugin's background polls and its own output. `--save-images=<folder>` writes each key image the
+plugin sends as `slot1.png` through `slot4.png`. The run exits with code 1 when a key or the dial
 alerts, a key shows `Offline`, the plugin crashes, or a step takes longer than 45 seconds.
 
 The simulator cannot show how titles fit on the physical keys; check those on the device.

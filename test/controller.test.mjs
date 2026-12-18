@@ -12,7 +12,11 @@ import { SessionAggregator } from "../dist/services/aggregator.js";
 import { StateStore } from "../dist/state.js";
 import { session } from "./fixtures.mjs";
 
-async function withController(sessions, run) {
+function card(overrides = {}) {
+  return { title: "Session one", project: "repo", environment: "PC", status: null, pinned: false, active: false, image: null, ...overrides };
+}
+
+async function withController(sessions, cards, run) {
   const directory = await mkdtemp(join(tmpdir(), "agentctl-controller-"));
   const paths = resolveAgentctlPaths(directory);
   const calls = [];
@@ -29,12 +33,12 @@ async function withController(sessions, run) {
   };
   const stateStore = new StateStore(paths, nullLogger);
   const config = defaultConfig();
-  const aggregator = new SessionAggregator({ adapter, stateStore, config, paths, logger: nullLogger });
   const platform = {
-    readT3WindowTitle: async () => "repo / Running thread",
+    readT3Sidebar: async () => cards,
     commandExists: async () => true,
     openWorkspace: (path) => calls.push(["workspace", path]),
   };
+  const aggregator = new SessionAggregator({ adapter, platform, stateStore, config, paths, logger: nullLogger });
   const controller = new AgentController({
     adapter, aggregator, stateStore, config, paths, logger: nullLogger, platform, runner: {}, environment: {},
   });
@@ -46,13 +50,36 @@ async function withController(sessions, run) {
   }
 }
 
-test("a slot press opens that thread and makes it the workspace context", async () => {
+test("slots follow T3's sidebar, including threads on a remote backend", async () => {
+  const waiting = session({ id: "waiting", state: "waiting", title: "Waiting thread" });
+  const running = session({ id: "running", state: "running", title: "Running thread" });
+  const cards = [
+    card({ title: "Running thread", active: true, image: "UE5H" }),
+    card({ title: "Remote thread", project: "owner/other", environment: "dev-vm", status: "Awaiting Input" }),
+    card({ title: "Waiting thread" }),
+  ];
+  await withController([running, waiting], cards, async ({ dispatch, calls }) => {
+    const listed = await dispatch("sessions");
+    assert.deepEqual(listed.slots.map((slot) => slot.session.title), ["Running thread", "Remote thread", "Waiting thread"]);
+    assert.equal(listed.activeSessionId, "running", "the card T3 marks as open is the active one");
+    assert.equal(listed.slots[0].image, undefined, "images only come with --images");
+    const remote = listed.slots[1].session;
+    assert.equal(remote.environment, "dev-vm");
+    assert.equal(remote.state, "waiting", "the card's status stands in for the thread's state");
+
+    assert.equal((await dispatch("sessions", "--images")).slots[0].image, "UE5H");
+    await dispatch("open-session", remote.id);
+    assert.deepEqual(calls, [["open", remote.id]]);
+  });
+});
+
+test("without a T3 window the slots rank this PC's threads by what needs attention", async () => {
   const waiting = session({ id: "waiting", state: "waiting", workspaceRoot: "C:\\waiting" });
-  const running = session({ id: "running", state: "running", title: "Running thread", project: "repo", workspaceRoot: "C:\\running" });
-  await withController([running, waiting], async ({ dispatch, calls, stateStore }) => {
+  const running = session({ id: "running", state: "running", workspaceRoot: "C:\\running" });
+  await withController([running, waiting], null, async ({ dispatch, calls, stateStore }) => {
     const listed = await dispatch("sessions");
     assert.deepEqual(listed.slots.map((slot) => slot.session.id), ["waiting", "running"]);
-    assert.equal(listed.activeSessionId, "running", "the thread in T3's window title is the active one");
+    assert.equal(listed.activeSessionId, null);
 
     await dispatch("session-slot", "2", "open");
     assert.equal((await stateStore.load()).lastSelectedSessionId, "running");
@@ -63,7 +90,7 @@ test("a slot press opens that thread and makes it the workspace context", async 
 });
 
 test("reasoning forwards dial actions and rejects anything else", async () => {
-  await withController([], async ({ dispatch, calls }) => {
+  await withController([], null, async ({ dispatch, calls }) => {
     await dispatch("reasoning", "up");
     await dispatch("reasoning");
     await dispatch("reasoning", "set", "Extra", "High");

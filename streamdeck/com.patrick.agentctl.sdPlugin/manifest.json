@@ -6,28 +6,28 @@
       "UUID": "com.patrick.agentctl.session-slot-1",
       "Icon": "imgs/action",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/action", "ShowTitle": true, "Title": "1\nSession" }]
+      "States": [{ "Image": "imgs/action", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "1\nSession" }]
     },
     {
       "Name": "Session Slot 2",
       "UUID": "com.patrick.agentctl.session-slot-2",
       "Icon": "imgs/action",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/action", "ShowTitle": true, "Title": "2\nSession" }]
+      "States": [{ "Image": "imgs/action", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "2\nSession" }]
     },
     {
       "Name": "Session Slot 3",
       "UUID": "com.patrick.agentctl.session-slot-3",
       "Icon": "imgs/action",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/action", "ShowTitle": true, "Title": "3\nSession" }]
+      "States": [{ "Image": "imgs/action", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "3\nSession" }]
     },
     {
       "Name": "Session Slot 4",
       "UUID": "com.patrick.agentctl.session-slot-4",
       "Icon": "imgs/action",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/action", "ShowTitle": true, "Title": "4\nSession" }]
+      "States": [{ "Image": "imgs/action", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "4\nSession" }]
     },
     {
       "Name": "Focus T3",

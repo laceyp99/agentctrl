@@ -12,13 +12,18 @@ param(
 # T3 names sidebar rows "<title>, <project>" and the composer picker "<model>, <level>"; Codex
 # adds a speed: "<model>, <level> · Standard". Expanding the picker shows a "Reasoning" radio
 # group with the levels the model supports.
+#
+# Sidebar cards are Buttons whose class starts with "group/sidebar-row". Their Text children are,
+# in order, the project, the thread title, and the backend the thread runs on ("dev-vm" for a
+# remote backend). The open thread's card carries "bg-sidebar-row-active". Card icons are drawn
+# images that UI Automation does not expose, so key images are cropped from a window capture.
 
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding $false
 [Console]::InputEncoding = $utf8
 [Console]::OutputEncoding = $utf8
 
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
@@ -28,8 +33,13 @@ public static class AgentctlUi {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdc, uint flags);
+    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 }
 '@
+# Physical pixels everywhere, so UI Automation rectangles line up with window captures.
+[void][AgentctlUi]::SetProcessDPIAware()
 
 $Automation = [System.Windows.Automation.AutomationElement]
 $Scope = [System.Windows.Automation.TreeScope]
@@ -49,14 +59,28 @@ function New-And($Left, $Right) {
 $ButtonCondition = New-Condition $Automation::ControlTypeProperty $ControlType::Button
 $RadioCondition = New-Condition $Automation::ControlTypeProperty $ControlType::RadioButton
 $ReasoningGroup = New-And (New-Condition $Automation::ControlTypeProperty $ControlType::Group) (New-Condition $Automation::NameProperty 'Reasoning')
+$RawWalker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+# Fetches a card's whole subtree in one call; T3 hides the card's Text parts from the control view.
+$CardCache = New-Object System.Windows.Automation.CacheRequest
+$CardCache.TreeScope = $Scope::Subtree
+$CardCache.TreeFilter = [System.Windows.Automation.Automation]::RawViewCondition
+foreach ($property in @($Automation::NameProperty, $Automation::ClassNameProperty, $Automation::ControlTypeProperty, $Automation::BoundingRectangleProperty)) {
+    $CardCache.Add($property)
+}
+$RowCache = New-Object System.Windows.Automation.CacheRequest
+$RowCache.Add($Automation::ClassNameProperty)
 $FastModeGroup = New-And (New-Condition $Automation::ControlTypeProperty $ControlType::Group) (New-Condition $Automation::NameProperty 'Fast Mode')
 
 $script:handle = [IntPtr]::Zero
 $script:window = $null
 $script:picker = $null
 $script:rows = @{}
+$script:sidebar = $null
 # Levels are only visible while the picker is open, so remember them per model once seen.
 $script:levelsByModel = @{}
+# Key images per card, so most sidebar reads skip the window capture.
+$script:cardImages = @{}
+$CardImageMaxAge = [TimeSpan]::FromSeconds(15)
 
 function Get-T3Window {
     if ($null -ne $script:window) {
@@ -66,6 +90,7 @@ function Get-T3Window {
         $script:window = $null
         $script:picker = $null
         $script:rows = @{}
+        $script:sidebar = $null
     }
     $process = Get-Process -Name $ProcessName -ErrorAction SilentlyContinue |
         Where-Object { $_.MainWindowHandle -ne 0 } |
@@ -203,10 +228,142 @@ function Get-ComposerState([string]$Name) {
     }
 }
 
-# T3 titles its window "<project> / <thread title>" for the thread it is showing.
-function Invoke-WindowTitle {
+function Add-CardParts($Element, $Card) {
+    foreach ($child in $Element.CachedChildren) {
+        $cached = $child.Cached
+        if ($cached.ControlType -eq $ControlType::Text) {
+            $Card.texts.Add($cached)
+        } elseif ($cached.ControlType -eq $ControlType::Button) {
+            if ($cached.Name -eq 'Unpin thread') { $Card.pinned = $true }
+        } elseif ($cached.ControlType -ne $ControlType::Hyperlink) {
+            # Hyperlinks hold PR numbers; other groups hold the card's own text.
+            Add-CardParts $child $Card
+        }
+    }
+}
+
+function Find-CardRows {
+    $active = $RowCache.Activate()
+    try {
+        if ($null -ne $script:sidebar) {
+            $rows = @($script:sidebar.FindAll($Scope::Descendants, $ButtonCondition) | Where-Object { $_.Cached.ClassName.StartsWith('group/sidebar-row') })
+            if ($rows.Count -gt 0) { return ,$rows }
+        }
+        $rows = @($script:window.FindAll($Scope::Descendants, $ButtonCondition) | Where-Object { $_.Cached.ClassName.StartsWith('group/sidebar-row') })
+    } finally { $active.Dispose() }
+    # Searching only the list that holds the cards skips the much larger thread view next time.
+    if ($rows.Count -gt 0) { $script:sidebar = $RawWalker.GetParent($rows[0]) }
+    return ,$rows
+}
+
+# T3 draws the project icon left of the project name and the provider icon at the right end of
+# the backend line. Both are about 18 CSS pixels wide and centered 22 CSS pixels in from the card's
+# edges, so a 22-pixel square around each center holds the icon and a little of the card.
+function New-KeyImage($Shot, $Card, $Visible) {
+    $scale = $Shot.scale
+    $box = [int][Math]::Round(22 * $scale)
+    $project = $Card.texts[0].BoundingRectangle
+    $backend = $Card.texts[2].BoundingRectangle
+    $projectSource = New-Object System.Drawing.Rectangle ([int]($Card.rect.X + 22 * $scale - $box / 2 - $Shot.left)), ([int]($project.Y + $project.Height / 2 - $box / 2 - $Shot.top)), $box, $box
+    $providerSource = New-Object System.Drawing.Rectangle ([int]($Card.rect.Right - 22 * $scale - $box / 2 - $Shot.left)), ([int]($backend.Y + $backend.Height / 2 - $box / 2 - $Shot.top)), $box, $box
+    # A card scrolled out of the list, or under the sidebar's footer, would crop something else.
+    $top = [Math]::Max(0, $Visible.Top - $Shot.top)
+    $bottom = [Math]::Min($Shot.bitmap.Height, $Visible.Bottom - $Shot.top)
+    foreach ($source in @($projectSource, $providerSource)) {
+        if ($source.X -lt 0 -or $source.Right -gt $Shot.bitmap.Width -or $source.Y -lt $top -or $source.Bottom -gt $bottom) { return $null }
+    }
+    $key = New-Object System.Drawing.Bitmap 144, 144
+    $graphics = [System.Drawing.Graphics]::FromImage($key)
+    $stream = New-Object System.IO.MemoryStream
+    try {
+        $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        # The card's own background, so the icons' soft edges blend in.
+        $graphics.Clear($Shot.bitmap.GetPixel($projectSource.X, $projectSource.Y))
+        $graphics.DrawImage($Shot.bitmap, (New-Object System.Drawing.Rectangle 8, 6, 60, 60), $projectSource, [System.Drawing.GraphicsUnit]::Pixel)
+        $graphics.DrawImage($Shot.bitmap, (New-Object System.Drawing.Rectangle 96, 10, 40, 40), $providerSource, [System.Drawing.GraphicsUnit]::Pixel)
+        $key.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
+        return [Convert]::ToBase64String($stream.ToArray())
+    } finally {
+        $stream.Dispose()
+        $graphics.Dispose()
+        $key.Dispose()
+    }
+}
+
+# The open card has a lighter background, so it gets its own image.
+function Get-CardKey($Card) { return "$($Card.name)|$($Card.texts[2].Name)|$($Card.active)" }
+
+# Renders the window, covered or not; a minimized window has nothing to render.
+function Get-WindowShot {
+    if ([AgentctlUi]::IsIconic($script:handle)) { return $null }
+    $bounds = $script:window.Current.BoundingRectangle
+    if ($bounds.Width -lt 1 -or $bounds.Height -lt 1) { return $null }
+    $bitmap = New-Object System.Drawing.Bitmap ([int]$bounds.Width), ([int]$bounds.Height)
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    $context = $graphics.GetHdc()
+    try { $rendered = [AgentctlUi]::PrintWindow($script:handle, $context, 2) } finally {
+        $graphics.ReleaseHdc($context)
+        $graphics.Dispose()
+    }
+    if (-not $rendered) { $bitmap.Dispose(); return $null }
+    return @{ bitmap = $bitmap; left = $bounds.X; top = $bounds.Y; scale = [AgentctlUi]::GetDpiForWindow($script:handle) / 96.0 }
+}
+
+# The first thread cards of T3's sidebar, top to bottom, as the user sees them.
+function Invoke-Sidebar($Request) {
     if ($null -eq (Get-T3Window)) { return $null }
-    return $script:window.Current.Name
+    $limit = if ($Request.count) { [int]$Request.count } else { 4 }
+    $cards = New-Object System.Collections.Generic.List[object]
+    foreach ($row in (Find-CardRows)) {
+        if ($cards.Count -ge $limit) { break }
+        $row = $row.GetUpdatedCache($CardCache)
+        $cached = $row.Cached
+        $card = @{ name = $cached.Name; rect = $cached.BoundingRectangle; texts = New-Object System.Collections.Generic.List[object]; pinned = $false; active = $cached.ClassName.Contains('bg-sidebar-row-active') }
+        Add-CardParts $row $card
+        if ($card.texts.Count -ge 3) { $cards.Add($card) }
+    }
+
+    $now = [DateTime]::UtcNow
+    foreach ($key in @($script:cardImages.Keys)) {
+        if ($now - $script:cardImages[$key].at -gt [TimeSpan]::FromMinutes(5)) { $script:cardImages.Remove($key) }
+    }
+    $stale = @($cards | Where-Object {
+        $cached = $script:cardImages[(Get-CardKey $_)]
+        $null -eq $cached -or $now - $cached.at -gt $CardImageMaxAge
+    })
+    if ($Request.images -and $stale.Count -gt 0) {
+        $shot = Get-WindowShot
+        if ($null -ne $shot) {
+            try {
+                $visible = $script:sidebar.Current.BoundingRectangle
+                foreach ($card in $stale) {
+                    $script:cardImages[(Get-CardKey $card)] = @{ at = $now; data = New-KeyImage $shot $card $visible }
+                }
+            } finally { $shot.bitmap.Dispose() }
+        }
+    }
+
+    $result = foreach ($card in $cards) {
+        $project = $card.texts[0].Name
+        $title = $card.texts[1].Name
+        # Busy cards are named "<title>, <status>, <project>".
+        $middle = $card.name.Length - $title.Length - $project.Length - 4
+        $status = if ($middle -gt 0 -and $card.name.StartsWith("$title, ") -and $card.name.EndsWith(", $project")) {
+            $card.name.Substring($title.Length + 2, $middle)
+        } else { $null }
+        $image = $script:cardImages[(Get-CardKey $card)]
+        [ordered]@{
+            title = $title
+            project = $project
+            environment = $card.texts[2].Name
+            status = $status
+            pinned = $card.pinned
+            active = $card.active
+            image = if ($null -ne $image -and $Request.images) { $image.data } else { $null }
+        }
+    }
+    return [ordered]@{ cards = @($result) }
 }
 
 function Invoke-ReadReasoning {
@@ -330,7 +487,7 @@ while ($true) {
             'focus' { Invoke-Focus $request }
             'open' { Invoke-Open $request }
             'read-reasoning' { Invoke-ReadReasoning }
-            'window-title' { Invoke-WindowTitle }
+            'sidebar' { Invoke-Sidebar $request }
             'set-reasoning' { Invoke-SetReasoning $request }
             default { throw "Unknown request '$($request.op)'." }
         }
@@ -340,6 +497,7 @@ while ($true) {
         $script:window = $null
         $script:picker = $null
         $script:rows = @{}
+        $script:sidebar = $null
         $response = [ordered]@{ id = $id; ok = $false; error = $_.Exception.Message }
     }
     [Console]::Out.WriteLine(($response | ConvertTo-Json -Compress -Depth 6))

@@ -4,6 +4,7 @@ export function session(overrides = {}) {
     provider: "codex",
     title: "Session one",
     project: "repo",
+    environment: null,
     worktreePath: null,
     workspaceRoot: "C:\\repo",
     state: "running",

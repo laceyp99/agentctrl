@@ -172,6 +172,7 @@ export function normalizeT3Thread(thread: T3ShellThread, project: T3Project): Se
     provider: thread.providerInstanceId || thread.modelSelection.instanceId,
     title: thread.title,
     project: project.title,
+    environment: null,
     worktreePath: thread.worktreePath,
     workspaceRoot: project.workspaceRoot ?? project.repositoryIdentity?.rootPath ?? null,
     state: status.state,

@@ -16,6 +16,7 @@ async function withAggregator(listSessions, run) {
   try {
     await run(new SessionAggregator({
       adapter: { listSessions },
+      platform: { readT3Sidebar: async () => null },
       stateStore: new StateStore(paths, nullLogger),
       config: defaultConfig(),
       paths,
@@ -33,7 +34,7 @@ test("four slots come from one ranking and the rest stay in the full list", asyn
   }));
   await withAggregator(async () => sessions, async (aggregator) => {
     const result = await aggregator.refresh();
-    assert.deepEqual(result.slots.map((item) => item.id), ["e", "d", "c", "b"]);
+    assert.deepEqual(result.slots.map((item) => item.session.id), ["e", "d", "c", "b"]);
     assert.equal(result.all.length, 5);
     assert.deepEqual(result.state.slotIds, ["e", "d", "c", "b"]);
   });
