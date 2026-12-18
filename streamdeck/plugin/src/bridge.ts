@@ -1,10 +1,17 @@
 import { spawn } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { createConnection } from "node:net";
+import { join } from "node:path";
 
-// The simulator (scripts/simulate.mjs) points the plugin at its own bridge with AGENTCTL_PIPE.
+// The simulator (scripts/simulate.mjs) sets AGENTCTL_PIPE to use a private bridge; `agentctl serve`
+// honors the same variable.
 const PIPE_NAME = process.env.AGENTCTL_PIPE?.trim() || "\\\\.\\pipe\\agentctl";
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 40_000;
+const STARTUP_POLL_MS = 250;
+const STARTUP_WAIT_MS = 5_000;
+
+let lastStartAt = 0;
 
 interface BridgeFailure {
   readonly ok: false;
@@ -19,16 +26,23 @@ interface BridgeSuccess<T> {
 type BridgeResult<T> = BridgeSuccess<T> | BridgeFailure;
 
 export async function requestBridge<T>(argv: readonly string[]): Promise<T> {
-  let result: BridgeResult<T>;
-  try {
-    result = await requestOnce(argv);
-  } catch {
+  const result = await requestOnce<T>(argv).catch(async () => {
     startBridge();
-    await delay(500);
-    result = await requestOnce(argv);
-  }
+    return retryUntilServing<T>(argv);
+  });
   if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
   return result.data;
+}
+
+async function retryUntilServing<T>(argv: readonly string[]): Promise<BridgeResult<T>> {
+  for (let attempt = 1; ; attempt += 1) {
+    await delay(STARTUP_POLL_MS);
+    try {
+      return await requestOnce<T>(argv);
+    } catch (error) {
+      if (attempt * STARTUP_POLL_MS >= STARTUP_WAIT_MS) throw error;
+    }
+  }
 }
 
 function requestOnce<T>(argv: readonly string[]): Promise<BridgeResult<T>> {
@@ -54,14 +68,23 @@ function requestOnce<T>(argv: readonly string[]): Promise<BridgeResult<T>> {
   });
 }
 
+// Stream Deck starts plugins with the login PATH, which often lacks Node and the npm global
+// folder (for example under fnm). Run the bridge with the plugin's own Node instead, from the
+// repo the linked plugin folder points into.
 function startBridge(): void {
-  const child = spawn("cmd.exe", ["/d", "/s", "/c", "agentctl.cmd", "serve"], {
+  if (Date.now() - lastStartAt < STARTUP_WAIT_MS) return;
+  lastStartAt = Date.now();
+  const child = spawn(process.execPath, [bridgeEntryPoint(), "serve"], {
     detached: true,
     windowsHide: true,
     stdio: "ignore",
   });
   child.once("error", () => undefined);
   child.unref();
+}
+
+function bridgeEntryPoint(): string {
+  return join(realpathSync(process.cwd()), "..", "..", "dist", "cli.js");
 }
 
 function delay(milliseconds: number): Promise<void> {

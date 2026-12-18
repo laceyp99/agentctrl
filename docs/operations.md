@@ -55,8 +55,9 @@ agentctl.cmd doctor --json
 agentctl.cmd sessions --json
 ```
 
-- **Every key shows `agentctl Offline`:** confirm `agentctl.cmd` is on `PATH`. The plugin starts
-  `agentctl serve` itself and retries once.
+- **Every key shows `agentctl Offline`:** run `npm.cmd run build` in the checkout the plugin is
+  linked from, so `dist/cli.js` exists. The plugin starts the bridge from there with Stream Deck's
+  own Node, so `node` and `agentctl.cmd` do not need to be on Stream Deck's `PATH`.
 - **`AUTH_REQUIRED`:** keep T3 running and run `agentctl.cmd authorize t3` again.
 - **"T3 answered with a web page" or a protocol warning in doctor:** T3 changed its API. Compare
   `doctor`'s `serverVersion` and `protocol` with [discovery](discovery.md).
