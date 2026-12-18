@@ -348,13 +348,42 @@ class ReasoningDial extends SingletonAction {
 function slotTitle(session: SessionRecord, active: boolean): string {
   // "owner/repo" projects keep the repository name; the icon already says which project it is.
   const project = session.project.slice(session.project.lastIndexOf("/") + 1);
-  const first = active ? `● ${compact(project, 10)}` : compact(project, 12);
-  return `${first}\n${session.pinned ? "◆" : stateGlyph(session.state)} ${compact(session.title, 9)}`;
+  return `${fitLine(active ? `● ${project}` : project)}\n${fitLine(`${session.pinned ? "◆" : stateGlyph(session.state)} ${session.title}`)}`;
 }
 
-function compact(value: string, maximum: number): string {
-  const normalized = value.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
-  return normalized.length <= maximum ? normalized : `${normalized.slice(0, maximum - 1)}…`;
+// Stream Deck centers each title line and cuts off both ends of a line wider than the key, so
+// lines are fitted by width, not by character count. At the default 12 pt size a key shows about
+// 5.1 em of text (an em is the font size); 4.7 leaves a margin. Lines are cut without an ellipsis,
+// which costs as much width as two letters.
+const LINE_WIDTH_EM = 4.7;
+// Arial advance widths in thousandths of an em for printable ASCII, space through "~".
+const ASCII_WIDTHS = [
+  278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
+  556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
+  1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+  667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
+  333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
+  556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
+];
+
+function charWidth(character: string): number {
+  const code = character.codePointAt(0) ?? 0;
+  if (code >= 32 && code <= 126) return ASCII_WIDTHS[code - 32] ?? 556;
+  if (character === "·") return 278;
+  if (character === "×") return 584;
+  // Marks such as ● ◆ ✓ ▶ come from a symbol font and run wide; so do most other scripts.
+  return 900;
+}
+
+function fitLine(value: string): string {
+  let width = 0;
+  let line = "";
+  for (const character of value.replace(/\s+/g, " ").trim()) {
+    width += charWidth(character);
+    if (width > LINE_WIDTH_EM * 1000) break;
+    line += character;
+  }
+  return line.trimEnd();
 }
 
 function stateGlyph(state: string): string {

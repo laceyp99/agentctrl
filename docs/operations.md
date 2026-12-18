@@ -25,7 +25,8 @@ Session keys follow the first four thread cards in T3's sidebar and refresh ever
 Each key shows the card's project icon (top left) and provider icon (top right). The first line of
 text is the project name, with `●` in front when T3 is showing that thread; the second line is a
 state mark and the thread's title. Keep the slot keys' title alignment at **Bottom** so the text
-sits under the icons. The marks are:
+sits under the icons. Each line is cut to the width a key shows at the default 12 pt size; a larger
+title font in Stream Deck cuts off both ends again. The marks are:
 
 | Mark | Meaning |
 |---|---|
