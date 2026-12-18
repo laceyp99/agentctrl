@@ -9,7 +9,7 @@ such as **Working** are not visible, so they do not count.
 
 Threads on this PC come with everything T3's server knows about them: provider, state, and
 folders. A remote thread is known only from its card: its title, project, backend, pin, and the
-status word on the card, which sets its state mark:
+status word on the card, which sets the color of its key's top bar:
 
 | Card status | Key state |
 |---|---|
@@ -55,7 +55,7 @@ Settling a thread in T3 removes it from the keys; there is no separate agentctl 
 A key press opens the thread the key is showing, by its T3 thread id, so a reshuffle cannot redirect
 the press. Remote threads get an id made from their backend, project, and title. The bridge looks
 the id up in the list the keys were drawn from (refreshing it first only when it is more than five
-seconds old), and the key's `●` marker moves to it at once. The bridge then:
+seconds old), and the key's tan open-thread bar moves to it at once. The bridge then:
 
 1. Restores and focuses the T3 window.
 2. Finds the sidebar row named `<title>, <project>` (`<title>, Working, <project>` while the thread

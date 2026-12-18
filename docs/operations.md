@@ -23,34 +23,32 @@ Stream Deck shows them as missing; delete those keys.
 
 Session keys follow the first four thread cards in T3's sidebar and refresh every three seconds.
 Each key is drawn by the plugin on black: the card's project icon (top left) and provider icon (top
-right), then two lines of text raised off the bottom edge. The first line is the project name, with
-`●` in front when T3 is showing that thread; the second line is a state mark and the thread's
-title. A long project name is cut to fit. A title that does not fit scrolls left behind its state
-mark: it holds for two seconds, scrolls to its end, holds again, and starts over. Stream Deck's own
-title settings do not apply to these keys.
+right), then two lines of text raised off the bottom edge: the project name, then the thread's
+title. A long project name is cut to fit. A title that does not fit scrolls left: it holds for two
+seconds, scrolls to its end, holds again, and starts over. Stream Deck's own title settings do not
+apply to these keys.
 
-A bar across a key's top edge stands out from a distance:
+A bar across a key's top edge shows the thread's state from a distance. A key shows one color, so
+when several apply, the one higher in this list wins:
 
-- **Tan:** T3 is showing this thread.
-- **Green:** the thread finished a run you have not opened yet, the same rule as the green
-  Completed label on its T3 card. Opening the thread clears it.
-
-The marks are:
-
-| Mark | Meaning |
+| Bar | Meaning |
 |---|---|
-| `!` | Waiting for input, approval, or a ready plan |
-| `×` | Blocked or failed |
-| `▶` | Running |
-| `✓` | Completed, not yet settled |
-| `·` | Idle |
-| `◆` | Pinned in T3 |
+| Red | Failed or blocked |
+| Yellow, flashing | Waiting on you: input, an approval, or a ready plan |
+| Tan | T3 is showing this thread |
+| Green | Finished a run you have not opened yet, the same rule as the green Completed label on its T3 card; opening the thread clears it |
+| Blue | Running |
+| None | Idle |
+
+Failed and waiting beat tan because you may be looking at another app. Pinned threads have no color
+of their own; they fill the first slots.
 
 ## Controls
 
-- A session key moves the `●` to itself at once, opens its thread by clicking the matching card in
-  T3's sidebar, then records it as the selected session. T3 shows the thread within about a second.
-  The `●` is the confirmation; a key only flashes an alert when the thread could not be opened.
+- A session key moves the tan bar to itself at once, opens its thread by clicking the matching card
+  in T3's sidebar, then records it as the selected session. T3 shows the thread within about a
+  second. The tan bar is the confirmation, except on a failed or waiting thread, which keeps its red
+  or yellow bar; a key only flashes an alert when the thread could not be opened.
 - Focus T3 brings the existing window forward; Launch T3 starts the app when it is not running.
 - New Session focuses T3 and sends `Ctrl+Shift+N`, which starts a thread in the current project.
   T3's `Ctrl+N` opens a project picker instead, and while any dialog like it is open T3 hides its

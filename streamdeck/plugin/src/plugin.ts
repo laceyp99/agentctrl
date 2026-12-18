@@ -25,6 +25,10 @@ const SCROLL_FRAME_MS = 100;
 const SCROLL_PX_PER_S = 60;
 const SCROLL_HOLD_START_MS = 2_000;
 const SCROLL_HOLD_END_MS = 1_500;
+// A thread waiting on you flashes its bar: on for most of each second, then off. Every waiting key
+// flashes in step.
+const FLASH_PERIOD_MS = 1_000;
+const FLASH_ON_MS = 600;
 
 interface KeyTarget {
   setTitle(title: string): Promise<void>;
@@ -57,7 +61,7 @@ class SessionPoller {
   #inFlight: Promise<void> | null = null;
   /** When each slot's current long title started scrolling, so a new title starts from its beginning. */
   readonly #scrollSince = new Map<number, { readonly line: string; readonly at: number }>();
-  /** Redraws scrolling titles; runs only while a key has a title that does not fit. */
+  /** Redraws scrolling titles and flashing bars; runs only while a key has one. */
   #frameTimer: NodeJS.Timeout | null = null;
   #framing = false;
 
@@ -77,7 +81,7 @@ class SessionPoller {
     if ([...this.#subscribers.values()].every((targets) => targets.size === 0) && this.#timer) {
       clearInterval(this.#timer);
       this.#timer = null;
-      this.#setScrolling(false);
+      this.#setAnimating(false);
     }
   }
 
@@ -123,37 +127,38 @@ class SessionPoller {
 
   async #draw(): Promise<void> {
     const now = Date.now();
-    let scrolling = false;
+    let animating = false;
     for (const [slot, targets] of this.#subscribers) {
       if (targets.size === 0) continue;
       const session = this.#sessions.get(slot);
       const active = session !== undefined && session.id === this.#activeId;
-      const text: SlotText = this.#offline ? { top: "agentctl", mark: "", title: "Offline" }
-        : session ? slotText(session, active)
-        : { top: `Slot ${slot}`, mark: "", title: "Empty" };
-      const distance = scrollDistance(text);
+      const text: SlotText = this.#offline ? { top: "agentctl", title: "Offline" }
+        : session ? slotText(session)
+        : { top: `Slot ${slot}`, title: "Empty" };
+      const distance = scrollDistance(text.title);
       let offset = 0;
       if (distance > 0) {
-        scrolling = true;
-        const line = `${text.mark} ${text.title}`;
+        animating = true;
         let since = this.#scrollSince.get(slot);
-        if (since?.line !== line) {
-          since = { line, at: now };
+        if (since?.line !== text.title) {
+          since = { line: text.title, at: now };
           this.#scrollSince.set(slot, since);
         }
         offset = scrollOffset(distance, now - since.at);
       } else {
         this.#scrollSince.delete(slot);
       }
-      // Opening a thread marks it read, so the open-thread bar wins.
-      const bar = active ? ACTIVE_ACCENT : session && this.#unread.has(slot) ? UNREAD_ACCENT : null;
-      const image = slotKeyImage(text, offset, this.#icons.get(slot) ?? null, bar);
+      const bar = session ? barFor(session, active, this.#unread.has(slot)) : null;
+      if (bar?.flash) animating = true;
+      const lit = bar && (!bar.flash || now % FLASH_PERIOD_MS < FLASH_ON_MS) ? bar.color : null;
+      const image = slotKeyImage(text, offset, this.#icons.get(slot) ?? null, lit);
       await Promise.all([...targets].map(([id, target]) => this.#drawImage(id, target, image)));
     }
-    this.#setScrolling(scrolling);
+    this.#setAnimating(animating);
   }
 
-  #setScrolling(on: boolean): void {
+  /** Frames repeat often but only changed images are sent, so a flash costs two sends a second. */
+  #setAnimating(on: boolean): void {
     if (on && !this.#frameTimer) {
       this.#frameTimer = setInterval(() => {
         // A slow frame is skipped rather than queued behind.
@@ -388,7 +393,7 @@ abstract class SessionSlotAction extends SingletonAction {
       await event.action.showAlert();
       return;
     }
-    // The "●" moving to this key is the success signal; a checkmark would cover the key's text.
+    // The open-thread bar moving here is the success signal; a checkmark would cover the key's text.
     await poller.markActive(session.id);
     try {
       await requestBridge(["open-session", session.id]);
@@ -456,37 +461,41 @@ class ReasoningDial extends SingletonAction {
 }
 
 interface SlotText {
-  /** Line one: the project, with "●" when T3 is showing this thread, cut to fit. */
+  /** Line one: the project, cut to fit. */
   readonly top: string;
-  /** Line two starts with the state mark ("" on keys without a thread) ... */
-  readonly mark: string;
-  /** ... followed by the title in full, which scrolls when it does not fit. */
+  /** Line two: the title in full, which scrolls when it does not fit. */
   readonly title: string;
 }
 
-function slotText(session: SessionRecord, active: boolean): SlotText {
+function slotText(session: SessionRecord): SlotText {
   // "owner/repo" projects keep the repository name; the icon already says which project it is.
   const project = session.project.slice(session.project.lastIndexOf("/") + 1);
-  return {
-    top: fitLine(active ? `● ${project}` : project),
-    mark: session.pinned ? "◆" : stateGlyph(session.state),
-    title: session.title.replace(/\s+/g, " ").trim(),
-  };
+  return { top: fitLine(project), title: session.title.replace(/\s+/g, " ").trim() };
 }
 
-function bottomLine(text: SlotText): string {
-  return text.mark ? `${text.mark} ${text.title}` : text.title;
+interface Bar {
+  readonly color: string;
+  readonly flash: boolean;
 }
 
-/** Where a scrolling title starts: after the mark, which stays put. */
-function titleLeft(text: SlotText): number {
-  return TEXT_MARGIN_PX + (text.mark ? textPx(`${text.mark} `) : 0);
+/**
+ * One bar says the most useful thing about a thread, in this order: it failed, it waits on you,
+ * T3 has it open, it finished and you have not opened it, it is running. Idle threads get none.
+ * Failed and waiting beat open because you may be looking at another app.
+ */
+function barFor(session: SessionRecord, active: boolean, unread: boolean): Bar | null {
+  if (session.state === "failed" || session.state === "blocked") return { color: FAILED_ACCENT, flash: false };
+  if (session.state === "waiting") return { color: WAITING_ACCENT, flash: true };
+  if (active) return { color: ACTIVE_ACCENT, flash: false };
+  if (unread) return { color: UNREAD_ACCENT, flash: false };
+  if (session.state === "running") return { color: RUNNING_ACCENT, flash: false };
+  return null;
 }
 
-/** How far the title must move for its end to show; 0 when line two fits. */
-function scrollDistance(text: SlotText): number {
-  if (fitLine(bottomLine(text)) === bottomLine(text)) return 0;
-  return Math.ceil(titleLeft(text) + textPx(text.title) - (KEY_PX - TEXT_MARGIN_PX));
+/** How far a title must move for its end to show; 0 when it fits. */
+function scrollDistance(title: string): number {
+  if (fitLine(title) === title) return 0;
+  return Math.ceil(textPx(title) - (KEY_PX - 2 * TEXT_MARGIN_PX));
 }
 
 /** The title's offset at a moment in its cycle: hold, scroll to the end, hold, start over. */
@@ -500,6 +509,9 @@ function scrollOffset(distance: number, elapsedMs: number): number {
 const ACTIVE_ACCENT = "#c99b65";
 // The green of T3's Completed label, for threads with a result not seen yet.
 const UNREAD_ACCENT = "#34d399";
+const FAILED_ACCENT = "#ef4444";
+const WAITING_ACCENT = "#facc15";
+const RUNNING_ACCENT = "#60a5fa";
 // The card glyph shown until a key has the card's own project icon.
 const CARD_GLYPH = `<rect x="6" y="12" width="68" height="56" rx="10" fill="none" stroke="#a8a29e" stroke-width="6"/><path d="M20 32h28M20 48h40" stroke="#a8a29e" stroke-width="6" stroke-linecap="round"/>`;
 
@@ -519,18 +531,16 @@ function slotKeyImage(slot: SlotText, offset: number, icons: CardIcons | null, b
   const text = (x: number, y: number, anchor: "middle" | "start", color: string, value: string) =>
     `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="Arial, sans-serif" font-weight="bold" font-size="${KEY_FONT_PX}" fill="${color}">${escapeXml(value)}</text>`;
   parts.push(text(72, 93, "middle", "#d6d3d1", slot.top));
-  if (scrollDistance(slot) === 0) {
-    parts.push(text(72, 121, "middle", "#ffffff", bottomLine(slot)));
+  if (scrollDistance(slot.title) === 0) {
+    parts.push(text(72, 121, "middle", "#ffffff", slot.title));
   } else {
     // The title slides under black edges, which stand in for a clip path that Stream Deck's SVG
-    // renderer may not support; the mark is drawn last so it stays on top.
-    const left = titleLeft(slot);
+    // renderer may not support.
     parts.push(
-      text(Math.round(left - offset), 121, "start", "#ffffff", slot.title),
-      `<rect x="0" y="100" width="${left.toFixed(1)}" height="32" fill="#000"/>`,
+      text(TEXT_MARGIN_PX - offset, 121, "start", "#ffffff", slot.title),
+      `<rect x="0" y="100" width="${TEXT_MARGIN_PX}" height="32" fill="#000"/>`,
       `<rect x="${KEY_PX - TEXT_MARGIN_PX}" y="100" width="${TEXT_MARGIN_PX}" height="32" fill="#000"/>`,
     );
-    if (slot.mark) parts.push(text(TEXT_MARGIN_PX, 121, "start", "#ffffff", slot.mark));
   }
   const document = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144">${parts.join("")}</svg>`;
   return `data:image/svg+xml;base64,${Buffer.from(document).toString("base64")}`;
@@ -564,7 +574,7 @@ function charWidth(character: string): number {
   if (code >= 32 && code <= 126) return ASCII_WIDTHS[code - 32] ?? 556;
   if (character === "·") return 278;
   if (character === "×") return 584;
-  // Marks such as ● ◆ ✓ ▶ come from a symbol font and run wide; so do most other scripts.
+  // Symbols such as ● ◆ ✓ ▶ come from a symbol font and run wide; so do most other scripts.
   return 900;
 }
 
@@ -584,10 +594,6 @@ function fitLine(value: string): string {
     line += character;
   }
   return line.trimEnd();
-}
-
-function stateGlyph(state: string): string {
-  return { waiting: "!", blocked: "×", running: "▶", completed: "✓", failed: "×", idle: "·" }[state] ?? "?";
 }
 
 streamDeck.actions.registerAction(new SessionSlot1());
