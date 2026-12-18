@@ -3,9 +3,9 @@ import { realpathSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join } from "node:path";
 
-// The simulator (scripts/simulate.mjs) sets AGENTCTL_PIPE to use a private bridge; `agentctl serve`
+// The simulator (scripts/simulate.mjs) sets AGENTCTRL_PIPE to use a private bridge; `agentctrl serve`
 // honors the same variable.
-const PIPE_NAME = process.env.AGENTCTL_PIPE?.trim() || "\\\\.\\pipe\\agentctl";
+const PIPE_NAME = process.env.AGENTCTRL_PIPE?.trim() || "\\\\.\\pipe\\agentctrl";
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 40_000;
 const STARTUP_POLL_MS = 250;
@@ -49,12 +49,12 @@ function requestOnce<T>(argv: readonly string[]): Promise<BridgeResult<T>> {
   return new Promise((resolve, reject) => {
     const socket = createConnection(PIPE_NAME);
     socket.setEncoding("utf8");
-    socket.setTimeout(REQUEST_TIMEOUT_MS, () => socket.destroy(new Error("agentctl bridge timed out")));
+    socket.setTimeout(REQUEST_TIMEOUT_MS, () => socket.destroy(new Error("agentctrl bridge timed out")));
     let buffer = "";
     socket.once("connect", () => socket.write(`${JSON.stringify({ argv })}\n`));
     socket.on("data", (chunk: string) => {
       buffer += chunk;
-      if (buffer.length > MAX_RESPONSE_BYTES) return socket.destroy(new Error("agentctl response was too large"));
+      if (buffer.length > MAX_RESPONSE_BYTES) return socket.destroy(new Error("agentctrl response was too large"));
       const newline = buffer.indexOf("\n");
       if (newline < 0) return;
       try {

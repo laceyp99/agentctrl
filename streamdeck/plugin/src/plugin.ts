@@ -132,7 +132,7 @@ class SessionPoller {
       if (targets.size === 0) continue;
       const session = this.#sessions.get(slot);
       const active = session !== undefined && session.id === this.#activeId;
-      const text: SlotText = this.#offline ? { top: "agentctl", title: "Offline" }
+      const text: SlotText = this.#offline ? { top: "agentctrl", title: "Offline" }
         : session ? slotText(session)
         : { top: `Slot ${slot}`, title: "Empty" };
       const distance = scrollDistance(text.title);
@@ -407,13 +407,13 @@ abstract class SessionSlotAction extends SingletonAction {
   }
 }
 
-@action({ UUID: "com.patrick.agentctl.session-slot-1" })
+@action({ UUID: "com.patrick.agentctrl.session-slot-1" })
 class SessionSlot1 extends SessionSlotAction { constructor() { super(1); } }
-@action({ UUID: "com.patrick.agentctl.session-slot-2" })
+@action({ UUID: "com.patrick.agentctrl.session-slot-2" })
 class SessionSlot2 extends SessionSlotAction { constructor() { super(2); } }
-@action({ UUID: "com.patrick.agentctl.session-slot-3" })
+@action({ UUID: "com.patrick.agentctrl.session-slot-3" })
 class SessionSlot3 extends SessionSlotAction { constructor() { super(3); } }
-@action({ UUID: "com.patrick.agentctl.session-slot-4" })
+@action({ UUID: "com.patrick.agentctrl.session-slot-4" })
 class SessionSlot4 extends SessionSlotAction { constructor() { super(4); } }
 
 abstract class CommandAction extends SingletonAction {
@@ -430,16 +430,16 @@ abstract class CommandAction extends SingletonAction {
   }
 }
 
-@action({ UUID: "com.patrick.agentctl.focus-t3" })
+@action({ UUID: "com.patrick.agentctrl.focus-t3" })
 class FocusT3 extends CommandAction { readonly command = ["focus", "t3"]; }
-@action({ UUID: "com.patrick.agentctl.launch-t3" })
+@action({ UUID: "com.patrick.agentctrl.launch-t3" })
 class LaunchT3 extends CommandAction { readonly command = ["launch", "t3"]; }
-@action({ UUID: "com.patrick.agentctl.new-session" })
+@action({ UUID: "com.patrick.agentctrl.new-session" })
 class NewSession extends CommandAction { readonly command = ["new"]; }
-@action({ UUID: "com.patrick.agentctl.workspace" })
+@action({ UUID: "com.patrick.agentctrl.workspace" })
 class OpenWorkspace extends CommandAction { readonly command = ["workspace", "open"]; }
 
-@action({ UUID: "com.patrick.agentctl.reasoning" })
+@action({ UUID: "com.patrick.agentctrl.reasoning" })
 class ReasoningDial extends SingletonAction {
   override onWillAppear(event: WillAppearEvent): void {
     if (!event.action.isDial()) return;

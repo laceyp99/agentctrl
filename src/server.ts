@@ -2,15 +2,15 @@ import { createServer, type Socket } from "node:net";
 import { watchFile, unwatchFile } from "node:fs";
 
 import { jsonSuccess, type JsonFailure } from "./core/contract.js";
-import { toAgentctlError } from "./core/errors.js";
+import { toAgentctrlError } from "./core/errors.js";
 import { parseCommandLine, type CommandDispatcher } from "./dispatcher.js";
 import { nullLogger, type Logger } from "./logging.js";
 
-export const AGENTCTL_PIPE = "\\\\.\\pipe\\agentctl";
+export const AGENTCTRL_PIPE = "\\\\.\\pipe\\agentctrl";
 
 export function serveDispatcher(
   dispatcher: CommandDispatcher,
-  pipeName = AGENTCTL_PIPE,
+  pipeName = AGENTCTRL_PIPE,
   reloadFile: string | null = null,
   logger: Logger = nullLogger,
 ): Promise<void> {
@@ -63,7 +63,7 @@ async function dispatchLine(line: string, dispatcher: CommandDispatcher, logger:
     command = request.command;
     return jsonSuccess(await dispatcher.dispatch(request));
   } catch (error) {
-    const normalized = toAgentctlError(error);
+    const normalized = toAgentctrlError(error);
     return {
       ok: false,
       error: { code: normalized.code, message: normalized.message, details: normalized.details },

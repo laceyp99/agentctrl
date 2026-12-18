@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { createApplication } from "./app.js";
 import { jsonSuccess, type JsonFailure } from "./core/contract.js";
-import { toAgentctlError } from "./core/errors.js";
+import { toAgentctrlError } from "./core/errors.js";
 import { parseCommandLine } from "./dispatcher.js";
 import { serveDispatcher } from "./server.js";
 
@@ -13,7 +13,7 @@ async function main(): Promise<void> {
     const application = await createApplication(process.env);
     try {
       if (request.command === "serve") {
-        const pipeName = process.env.AGENTCTL_PIPE?.trim() || undefined;
+        const pipeName = process.env.AGENTCTRL_PIPE?.trim() || undefined;
         application.platform.warm();
         await serveDispatcher(application.controller.dispatcher, pipeName, fileURLToPath(import.meta.url), application.logger);
         return;
@@ -24,7 +24,7 @@ async function main(): Promise<void> {
       application.platform.dispose();
     }
   } catch (error) {
-    const normalized = toAgentctlError(error);
+    const normalized = toAgentctrlError(error);
     const result: JsonFailure = {
       ok: false,
       error: { code: normalized.code, message: normalized.message, details: normalized.details },

@@ -6,12 +6,12 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 
 import { T3Client } from "../dist/adapters/t3-client.js";
-import { defaultConfig, resolveAgentctlPaths } from "../dist/config.js";
+import { defaultConfig, resolveAgentctrlPaths } from "../dist/config.js";
 import { nullLogger } from "../dist/logging.js";
 
 async function withT3Server(handler, run) {
-  const directory = await mkdtemp(join(tmpdir(), "agentctl-t3-client-"));
-  const paths = resolveAgentctlPaths(join(directory, "agentctl"));
+  const directory = await mkdtemp(join(tmpdir(), "agentctrl-t3-client-"));
+  const paths = resolveAgentctrlPaths(join(directory, "agentctrl"));
   const runtimeFile = join(directory, "server-runtime.json");
   const server = createServer(handler);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -79,8 +79,8 @@ test("T3 client turns a rejected token into an authorize hint", async () => {
 });
 
 test("T3 client refuses non-loopback runtime origins before loading credentials", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "agentctl-t3-client-"));
-  const paths = resolveAgentctlPaths(join(directory, "agentctl"));
+  const directory = await mkdtemp(join(tmpdir(), "agentctrl-t3-client-"));
+  const paths = resolveAgentctrlPaths(join(directory, "agentctrl"));
   const runtimeFile = join(directory, "server-runtime.json");
   try {
     await writeFile(runtimeFile, JSON.stringify({

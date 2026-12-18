@@ -12,7 +12,7 @@ export interface EffortKeys {
   readonly down: string;
 }
 
-/** What agentctl reads from T3's own files, next to its server-runtime.json. */
+/** What agentctrl reads from T3's own files, next to its server-runtime.json. */
 export interface T3LocalFiles {
   modelLevels(model: string): Promise<ModelLevels | null>;
   effortKeys(): Promise<EffortKeys | null>;

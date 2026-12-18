@@ -5,7 +5,7 @@ import typescript from "@rollup/plugin-typescript";
 export default {
   input: "src/plugin.ts",
   output: {
-    file: "../com.patrick.agentctl.sdPlugin/bin/plugin.js",
+    file: "../com.patrick.agentctrl.sdPlugin/bin/plugin.js",
     format: "cjs",
     inlineDynamicImports: true,
     sourcemap: true,

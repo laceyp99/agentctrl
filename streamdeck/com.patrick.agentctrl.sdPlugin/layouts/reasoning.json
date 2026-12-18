@@ -1,6 +1,6 @@
 {
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
-  "id": "com.patrick.agentctl.reasoning-gauge",
+  "id": "com.patrick.agentctrl.reasoning-gauge",
   "items": [
     {
       "key": "gauge",

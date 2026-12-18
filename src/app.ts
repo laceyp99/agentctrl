@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { T3Client } from "./adapters/t3-client.js";
 import { T3FileReader } from "./adapters/t3-local.js";
 import { T3Adapter } from "./adapters/t3.js";
-import { loadConfig, resolveAgentctlPaths } from "./config.js";
+import { loadConfig, resolveAgentctrlPaths } from "./config.js";
 import { AgentController } from "./controller.js";
 import { JsonLineLogger } from "./logging.js";
 import { NodeCommandRunner } from "./platform/process.js";
@@ -15,7 +15,7 @@ import { T3_PROCESS_NAME, t3ExecutablePath } from "./services/t3-auth.js";
 import { StateStore } from "./state.js";
 
 export async function createApplication(environment: NodeJS.ProcessEnv) {
-  const paths = resolveAgentctlPaths(environment.AGENTCTL_DATA_DIR);
+  const paths = resolveAgentctrlPaths(environment.AGENTCTRL_DATA_DIR);
   const config = await loadConfig(paths, environment);
   const logger = new JsonLineLogger({ file: paths.logFile });
   const runner = new NodeCommandRunner();

@@ -4,15 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { defaultConfig, resolveAgentctlPaths } from "../dist/config.js";
+import { defaultConfig, resolveAgentctrlPaths } from "../dist/config.js";
 import { nullLogger } from "../dist/logging.js";
 import { SessionAggregator } from "../dist/services/aggregator.js";
 import { StateStore } from "../dist/state.js";
 import { session } from "./fixtures.mjs";
 
 async function withAggregator(listSessions, run) {
-  const directory = await mkdtemp(join(tmpdir(), "agentctl-aggregate-"));
-  const paths = resolveAgentctlPaths(directory);
+  const directory = await mkdtemp(join(tmpdir(), "agentctrl-aggregate-"));
+  const paths = resolveAgentctrlPaths(directory);
   try {
     await run(new SessionAggregator({
       adapter: { listSessions },

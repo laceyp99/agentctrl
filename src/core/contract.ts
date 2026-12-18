@@ -1,4 +1,4 @@
-import type { AgentctlErrorCode, AgentctlErrorDetails } from "./errors.js";
+import type { AgentctrlErrorCode, AgentctrlErrorDetails } from "./errors.js";
 
 export const PUBLIC_COMMANDS = [
   "focus",
@@ -25,9 +25,9 @@ export interface JsonSuccess<T> {
 export interface JsonFailure {
   readonly ok: false;
   readonly error: {
-    readonly code: AgentctlErrorCode;
+    readonly code: AgentctrlErrorCode;
     readonly message: string;
-    readonly details: AgentctlErrorDetails;
+    readonly details: AgentctrlErrorDetails;
   };
 }
 

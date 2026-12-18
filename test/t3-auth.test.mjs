@@ -4,16 +4,16 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 
-import { defaultConfig, resolveAgentctlPaths } from "../dist/config.js";
+import { defaultConfig, resolveAgentctrlPaths } from "../dist/config.js";
 import { authorizeT3 } from "../dist/services/t3-auth.js";
 
 test("T3 authorization stores the token without returning it", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "agentctl-t3-auth-"));
+  const directory = await mkdtemp(join(tmpdir(), "agentctrl-t3-auth-"));
   const localAppData = join(directory, "local");
   const installation = join(localAppData, "Programs", "t3code");
   const electron = join(installation, "T3 Code (Nightly).exe");
   const archive = join(installation, "resources", "server.asar");
-  const paths = resolveAgentctlPaths(join(directory, "agentctl"));
+  const paths = resolveAgentctrlPaths(join(directory, "agentctrl"));
   const calls = [];
   const runner = {
     run: async (file, args, options) => {

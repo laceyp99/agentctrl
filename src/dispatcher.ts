@@ -1,5 +1,5 @@
 import { PUBLIC_COMMANDS, type PublicCommand } from "./core/contract.js";
-import { AgentctlError } from "./core/errors.js";
+import { AgentctrlError } from "./core/errors.js";
 
 export interface CommandRequest {
   readonly command: PublicCommand;
@@ -14,14 +14,14 @@ export class CommandDispatcher {
 
   register(command: PublicCommand, handler: CommandHandler): void {
     if (this.#handlers.has(command)) {
-      throw new AgentctlError("CONFIGURATION", `Command '${command}' is already registered.`);
+      throw new AgentctrlError("CONFIGURATION", `Command '${command}' is already registered.`);
     }
     this.#handlers.set(command, handler);
   }
 
   async dispatch(request: CommandRequest): Promise<unknown> {
     const handler = this.#handlers.get(request.command);
-    if (!handler) throw new AgentctlError("UNSUPPORTED", `Command '${request.command}' is not available.`);
+    if (!handler) throw new AgentctrlError("UNSUPPORTED", `Command '${request.command}' is not available.`);
     return handler(request);
   }
 }
@@ -29,7 +29,7 @@ export class CommandDispatcher {
 export function parseCommandLine(values: readonly string[]): CommandRequest {
   const [candidate, ...rest] = values;
   if (!candidate || !(PUBLIC_COMMANDS as readonly string[]).includes(candidate)) {
-    throw new AgentctlError("INVALID_ARGUMENT", candidate
+    throw new AgentctrlError("INVALID_ARGUMENT", candidate
       ? `Unknown command '${candidate}'.`
       : "A command is required.", { commands: PUBLIC_COMMANDS });
   }

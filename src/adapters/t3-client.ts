@@ -1,12 +1,12 @@
 import { readFile } from "node:fs/promises";
 
-import type { AgentctlConfig, AgentctlPaths } from "../config.js";
-import { AgentctlError } from "../core/errors.js";
+import type { AgentctrlConfig, AgentctrlPaths } from "../config.js";
+import { AgentctrlError } from "../core/errors.js";
 import type { Logger } from "../logging.js";
 
 export interface T3Context {
-  readonly config: AgentctlConfig;
-  readonly paths: AgentctlPaths;
+  readonly config: AgentctrlConfig;
+  readonly paths: AgentctrlPaths;
   readonly logger: Logger;
   readonly signal: AbortSignal;
 }
@@ -39,7 +39,7 @@ export interface T3Project {
   readonly archivedAt?: string | null;
 }
 
-/** The subset of T3's shell thread that agentctl reads. */
+/** The subset of T3's shell thread that agentctrl reads. */
 export interface T3ShellThread {
   readonly id: string;
   readonly projectId: string;
@@ -74,7 +74,7 @@ export interface T3EnvironmentDescriptor {
   readonly orchestrationProtocolVersion: number;
 }
 
-interface AgentctlSecrets {
+interface AgentctrlSecrets {
   readonly t3BearerToken?: string;
 }
 
@@ -88,7 +88,7 @@ export class T3Client {
     if (this.#inFlight) return this.#inFlight;
     const request = this.#request<T3Shell>(context, SHELL_PATH, true).then((value) => {
       if (!Array.isArray(value.threads) || !Array.isArray(value.projects)) {
-        throw new AgentctlError("EXTERNAL_FAILURE", "T3 returned an orchestration shell agentctl does not recognize.");
+        throw new AgentctrlError("EXTERNAL_FAILURE", "T3 returned an orchestration shell agentctrl does not recognize.");
       }
       this.#cache = { value, expiresAt: Date.now() + T3_SHELL_CACHE_MS };
       return value;
@@ -112,23 +112,23 @@ export class T3Client {
       value = JSON.parse(await readFile(context.config.t3.runtimeFile, "utf8")) as unknown;
     } catch (error) {
       if (isNodeError(error) && error.code === "ENOENT") {
-        throw new AgentctlError("UNAVAILABLE", "T3 Code is not publishing a server runtime.", {
+        throw new AgentctrlError("UNAVAILABLE", "T3 Code is not publishing a server runtime.", {
           path: context.config.t3.runtimeFile,
         });
       }
-      throw new AgentctlError("EXTERNAL_FAILURE", "Could not read the T3 server runtime.", {}, { cause: error });
+      throw new AgentctrlError("EXTERNAL_FAILURE", "Could not read the T3 server runtime.", {}, { cause: error });
     }
     if (!isRuntimeState(value)) {
-      throw new AgentctlError("EXTERNAL_FAILURE", "T3 published an invalid server runtime descriptor.");
+      throw new AgentctrlError("EXTERNAL_FAILURE", "T3 published an invalid server runtime descriptor.");
     }
     const url = new URL(value.origin);
     if (url.protocol !== "http:" || !isLoopbackHost(url.hostname)) {
-      throw new AgentctlError("CONFIGURATION", "Refusing to send the T3 bearer token to a non-loopback origin.", {
+      throw new AgentctrlError("CONFIGURATION", "Refusing to send the T3 bearer token to a non-loopback origin.", {
         origin: value.origin,
       });
     }
     if (!processExists(value.pid)) {
-      throw new AgentctlError("STALE", "The published T3 server process is no longer running.");
+      throw new AgentctrlError("STALE", "The published T3 server process is no longer running.");
     }
     return value;
   }
@@ -145,32 +145,32 @@ export class T3Client {
     try {
       response = await fetch(new URL(path, runtime.origin), { headers, signal: context.signal });
     } catch (error) {
-      if (context.signal.aborted) throw new AgentctlError("TIMEOUT", "The T3 request was cancelled.");
-      throw new AgentctlError("UNAVAILABLE", "Could not connect to the local T3 server.", {}, { cause: error });
+      if (context.signal.aborted) throw new AgentctrlError("TIMEOUT", "The T3 request was cancelled.");
+      throw new AgentctrlError("UNAVAILABLE", "Could not connect to the local T3 server.", {}, { cause: error });
     } finally {
       logSlowT3Request(context, path, startedAt);
     }
     if (response.status === 401 || response.status === 403) {
-      throw new AgentctlError("AUTH_REQUIRED", "T3 rejected the agentctl token. Run 'agentctl authorize t3'.", {
+      throw new AgentctrlError("AUTH_REQUIRED", "T3 rejected the agentctrl token. Run 'agentctrl authorize t3'.", {
         status: response.status,
       });
     }
     if (!response.ok) {
-      throw new AgentctlError("EXTERNAL_FAILURE", "The T3 API rejected the request; T3 may have changed its API.", {
+      throw new AgentctrlError("EXTERNAL_FAILURE", "The T3 API rejected the request; T3 may have changed its API.", {
         path,
         status: response.status,
       });
     }
     // T3 answers unknown routes with its web page, so a non-JSON reply means the route moved.
     if (!response.headers.get("content-type")?.includes("application/json")) {
-      throw new AgentctlError("EXTERNAL_FAILURE", "T3 answered with a web page instead of data; T3 may have changed its API.", {
+      throw new AgentctrlError("EXTERNAL_FAILURE", "T3 answered with a web page instead of data; T3 may have changed its API.", {
         path,
       });
     }
     try {
       return await response.json() as T;
     } catch (error) {
-      throw new AgentctlError("EXTERNAL_FAILURE", "T3 returned invalid JSON.", { path }, { cause: error });
+      throw new AgentctrlError("EXTERNAL_FAILURE", "T3 returned invalid JSON.", { path }, { cause: error });
     }
   }
 }
@@ -182,21 +182,21 @@ function logSlowT3Request(context: T3Context, path: string, startedAt: number): 
 }
 
 export async function loadT3Token(context: T3Context): Promise<string> {
-  const environmentToken = process.env.AGENTCTL_T3_TOKEN?.trim();
+  const environmentToken = process.env.AGENTCTRL_T3_TOKEN?.trim();
   if (environmentToken) return environmentToken;
-  let value: AgentctlSecrets;
+  let value: AgentctrlSecrets;
   try {
-    value = JSON.parse(await readFile(context.paths.secretFile, "utf8")) as AgentctlSecrets;
+    value = JSON.parse(await readFile(context.paths.secretFile, "utf8")) as AgentctrlSecrets;
   } catch (error) {
     if (isNodeError(error) && error.code === "ENOENT") {
-      throw new AgentctlError("AUTH_REQUIRED", "T3 authorization is not configured. Run 'agentctl authorize t3'.", {
+      throw new AgentctrlError("AUTH_REQUIRED", "T3 authorization is not configured. Run 'agentctrl authorize t3'.", {
         secretFile: context.paths.secretFile,
       });
     }
-    throw new AgentctlError("CONFIGURATION", "Could not read agentctl secrets.", {}, { cause: error });
+    throw new AgentctrlError("CONFIGURATION", "Could not read agentctrl secrets.", {}, { cause: error });
   }
   const token = value.t3BearerToken?.trim();
-  if (!token) throw new AgentctlError("AUTH_REQUIRED", "The agentctl T3 token is missing. Run 'agentctl authorize t3'.");
+  if (!token) throw new AgentctrlError("AUTH_REQUIRED", "The agentctrl T3 token is missing. Run 'agentctrl authorize t3'.");
   return token;
 }
 

@@ -1,19 +1,19 @@
-# agentctl
+# agentctrl
 
-`agentctl` is a local Windows bridge between a Stream Deck+ and **T3 Code Nightly**. It shows your
+`agentctrl` is a local Windows bridge between a Stream Deck+ and **T3 Code Nightly**. It shows your
 active T3 threads on four keys, opens the one you press, opens its folder in VS Code, and turns the
 reasoning dial for whatever model the open thread uses (Codex, Claude, Pi, or any other T3 provider).
 
 The bridge does the T3 work; the Stream Deck plugin is a thin named-pipe client:
 
 ```text
-Stream Deck plugin -> \\.\pipe\agentctl -> controller -> T3 server (read) + T3 window (UI Automation)
+Stream Deck plugin -> \\.\pipe\agentctrl -> controller -> T3 server (read) + T3 window (UI Automation)
 ```
 
 - **Reading** comes from T3's local orchestration API (`/api/orchestration/shell`).
 - **Acting** goes through the T3 window: a key press clicks the thread's sidebar row, and the dial
   changes the composer's reasoning level with T3's step keys or its model picker.
-  agentctl never writes to T3's API.
+  agentctrl never writes to T3's API.
 
 ## Requirements
 
@@ -31,7 +31,7 @@ npm.cmd install
 npm.cmd run check
 npm.cmd link
 
-agentctl.cmd authorize t3 --json
+agentctrl.cmd authorize t3 --json
 
 npm.cmd install --prefix streamdeck/plugin
 npm.cmd run plugin:check
@@ -39,23 +39,23 @@ npm.cmd run plugin:link
 ```
 
 `authorize t3` asks T3 for a token limited to reading and operating threads, stores it in the
-agentctl data directory, and never prints it. `plugin:link` makes the actions available in Stream
+agentctrl data directory, and never prints it. `plugin:link` makes the actions available in Stream
 Deck without touching your profile. Follow [the operations guide](docs/operations.md) to place them.
 
 ## Commands
 
 ```text
-agentctl sessions --json [--images]
-agentctl session-slot 1 open
-agentctl open-session <t3-thread-id>
-agentctl focus
-agentctl launch
-agentctl new
-agentctl workspace open [--slot 1|--session <t3-thread-id>]
-agentctl reasoning get|set <level>|up|down|press
-agentctl doctor --json
-agentctl authorize t3
-agentctl serve
+agentctrl sessions --json [--images]
+agentctrl session-slot 1 open
+agentctrl open-session <t3-thread-id>
+agentctrl focus
+agentctrl launch
+agentctrl new
+agentctrl workspace open [--slot 1|--session <t3-thread-id>]
+agentctrl reasoning get|set <level>|up|down|press
+agentctrl doctor --json
+agentctrl authorize t3
+agentctrl serve
 ```
 
 Every command prints a structured success or failure envelope.
@@ -63,7 +63,7 @@ Every command prints a structured success or failure envelope.
 ## Configuration and local data
 
 Defaults work without a config file. To change the editor or T3 timeout, copy
-[`config.example.json`](config.example.json) to `%LOCALAPPDATA%\agentctl\config.json`. The same
+[`config.example.json`](config.example.json) to `%LOCALAPPDATA%\agentctrl\config.json`. The same
 directory holds controller state, logs, and `secrets.json` (the T3 token).
 
 See [controller behavior](docs/behavior.md), [T3 interface discovery](docs/discovery.md), and

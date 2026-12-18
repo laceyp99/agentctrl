@@ -2,9 +2,9 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 
-import { AgentctlError } from "./core/errors.js";
+import { AgentctrlError } from "./core/errors.js";
 
-export interface AgentctlPaths {
+export interface AgentctrlPaths {
   readonly dataDir: string;
   readonly configFile: string;
   readonly stateFile: string;
@@ -14,7 +14,7 @@ export interface AgentctlPaths {
   readonly iconDir: string;
 }
 
-export interface AgentctlConfig {
+export interface AgentctrlConfig {
   readonly schemaVersion: 2;
   readonly editor: { readonly command: string; readonly arguments: readonly string[] };
   readonly t3: { readonly runtimeFile: string; readonly timeoutMs: number };
@@ -22,22 +22,22 @@ export interface AgentctlConfig {
 
 export function defaultDataDirectory(environment: NodeJS.ProcessEnv = process.env): string {
   const localAppData = environment.LOCALAPPDATA;
-  return join(localAppData && localAppData.trim() ? localAppData : homedir(), "agentctl");
+  return join(localAppData && localAppData.trim() ? localAppData : homedir(), "agentctrl");
 }
 
-export function resolveAgentctlPaths(dataDir = defaultDataDirectory()): AgentctlPaths {
+export function resolveAgentctrlPaths(dataDir = defaultDataDirectory()): AgentctrlPaths {
   const absolute = resolve(dataDir);
   return {
     dataDir: absolute,
     configFile: join(absolute, "config.json"),
     stateFile: join(absolute, "state.json"),
-    logFile: join(absolute, "agentctl.log"),
+    logFile: join(absolute, "agentctrl.log"),
     secretFile: join(absolute, "secrets.json"),
     iconDir: join(absolute, "icons"),
   };
 }
 
-export function defaultConfig(environment: NodeJS.ProcessEnv = process.env): AgentctlConfig {
+export function defaultConfig(environment: NodeJS.ProcessEnv = process.env): AgentctrlConfig {
   const profile = environment.USERPROFILE ?? homedir();
   return {
     schemaVersion: 2,
@@ -57,12 +57,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function parseConfig(value: unknown, fallback: AgentctlConfig): AgentctlConfig {
+function parseConfig(value: unknown, fallback: AgentctrlConfig): AgentctrlConfig {
   if (!isRecord(value)) {
-    throw new AgentctlError("CONFIGURATION", "The agentctl config must be a JSON object.");
+    throw new AgentctrlError("CONFIGURATION", "The agentctrl config must be a JSON object.");
   }
   if (value.schemaVersion !== undefined && value.schemaVersion !== 2) {
-    throw new AgentctlError("CONFIGURATION", "Unsupported agentctl config schema version; see config.example.json.", {
+    throw new AgentctrlError("CONFIGURATION", "Unsupported agentctrl config schema version; see config.example.json.", {
       schemaVersion: value.schemaVersion,
     });
   }
@@ -88,16 +88,16 @@ function parseConfig(value: unknown, fallback: AgentctlConfig): AgentctlConfig {
 }
 
 export async function loadConfig(
-  paths: AgentctlPaths = resolveAgentctlPaths(),
+  paths: AgentctrlPaths = resolveAgentctrlPaths(),
   environment: NodeJS.ProcessEnv = process.env,
-): Promise<AgentctlConfig> {
+): Promise<AgentctrlConfig> {
   const fallback = defaultConfig(environment);
   try {
     return parseConfig(JSON.parse(await readFile(paths.configFile, "utf8")) as unknown, fallback);
   } catch (error) {
     if (isNodeError(error) && error.code === "ENOENT") return fallback;
-    if (error instanceof AgentctlError) throw error;
-    throw new AgentctlError("CONFIGURATION", "Could not read the agentctl config.", {
+    if (error instanceof AgentctrlError) throw error;
+    throw new AgentctrlError("CONFIGURATION", "Could not read the agentctrl config.", {
       path: paths.configFile,
     }, { cause: error });
   }

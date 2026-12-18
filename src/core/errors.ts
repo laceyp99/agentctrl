@@ -11,7 +11,7 @@ export const EXIT_CODES = {
   internal: 10,
 } as const;
 
-export type AgentctlErrorCode =
+export type AgentctrlErrorCode =
   | "INVALID_ARGUMENT"
   | "NOT_FOUND"
   | "UNSUPPORTED"
@@ -24,7 +24,7 @@ export type AgentctlErrorCode =
   | "STALE"
   | "INTERNAL";
 
-const ERROR_EXIT_CODES: Record<AgentctlErrorCode, number> = {
+const ERROR_EXIT_CODES: Record<AgentctrlErrorCode, number> = {
   INVALID_ARGUMENT: EXIT_CODES.invalidArgument,
   NOT_FOUND: EXIT_CODES.notFound,
   UNSUPPORTED: EXIT_CODES.unsupported,
@@ -38,33 +38,33 @@ const ERROR_EXIT_CODES: Record<AgentctlErrorCode, number> = {
   INTERNAL: EXIT_CODES.internal,
 };
 
-export interface AgentctlErrorDetails {
+export interface AgentctrlErrorDetails {
   readonly [key: string]: unknown;
 }
 
-export class AgentctlError extends Error {
-  readonly code: AgentctlErrorCode;
+export class AgentctrlError extends Error {
+  readonly code: AgentctrlErrorCode;
   readonly exitCode: number;
-  readonly details: AgentctlErrorDetails;
+  readonly details: AgentctrlErrorDetails;
 
   constructor(
-    code: AgentctlErrorCode,
+    code: AgentctrlErrorCode,
     message: string,
-    details: AgentctlErrorDetails = {},
+    details: AgentctrlErrorDetails = {},
     options?: ErrorOptions,
   ) {
     super(message, options);
-    this.name = "AgentctlError";
+    this.name = "AgentctrlError";
     this.code = code;
     this.exitCode = ERROR_EXIT_CODES[code];
     this.details = details;
   }
 }
 
-export function toAgentctlError(error: unknown): AgentctlError {
-  if (error instanceof AgentctlError) return error;
+export function toAgentctrlError(error: unknown): AgentctrlError {
+  if (error instanceof AgentctrlError) return error;
   if (error instanceof Error) {
-    return new AgentctlError("INTERNAL", error.message, {}, { cause: error });
+    return new AgentctrlError("INTERNAL", error.message, {}, { cause: error });
   }
-  return new AgentctlError("INTERNAL", "An unknown error occurred.", { value: String(error) });
+  return new AgentctrlError("INTERNAL", "An unknown error occurred.", { value: String(error) });
 }

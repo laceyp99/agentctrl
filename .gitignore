@@ -3,8 +3,8 @@ dist/
 coverage/
 *.log
 *.tsbuildinfo
-.agentctl/
+.agentctrl/
 streamdeck/plugin/node_modules/
 streamdeck/plugin/dist/
-streamdeck/com.patrick.agentctl.sdPlugin/bin/
+streamdeck/com.patrick.agentctrl.sdPlugin/bin/
 *.streamDeckPlugin

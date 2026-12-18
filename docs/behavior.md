@@ -46,9 +46,9 @@ They are ranked into one list:
 
 Within a class, threads pinned in T3 come first, then the most recently updated. Updates inside a
 20-second window keep their previous key so the keys do not reshuffle on every timestamp change.
-Threads beyond the first four stay available through `agentctl sessions` and T3 itself.
+Threads beyond the first four stay available through `agentctrl sessions` and T3 itself.
 
-Settling a thread in T3 removes it from the keys; there is no separate agentctl pin.
+Settling a thread in T3 removes it from the keys; there is no separate agentctrl pin.
 
 ## Opening a thread
 
@@ -64,7 +64,7 @@ seconds old), and the key's tan open-thread bar moves to it at once. The bridge 
    and collapses the group again. The **Settled** group is never expanded.
 4. Waits until T3's window title reads `<project> / <title>` and the composer has switched, so a dial
    turn right after the press reaches the opened thread. T3 takes roughly 0.3 to 0.7 seconds to show
-   a thread; agentctl's own part takes a few milliseconds.
+   a thread; agentctrl's own part takes a few milliseconds.
 
 If no row matches, or two rows share the same title and project, the key shows an alert instead of
 guessing.
@@ -88,7 +88,7 @@ UI Automation does not expose the icons on a card, so the helper renders T3's wi
 place on the card, and makes the card's background transparent. It keeps each card's icons for 15
 seconds, so most sidebar reads skip the capture. An icon is cut only while it is fully on screen,
 so a card partly scrolled under the sidebar's header or footer can come back without one. The
-bridge saves the last project icon seen for each project and backend in `%LOCALAPPDATA%\agentctl\icons`
+bridge saves the last project icon seen for each project and backend in `%LOCALAPPDATA%\agentctrl\icons`
 and shows it on such a card, also after a restart; a fresh capture replaces it. A request that gets
 no answer within eight seconds stops the helper, and the next request starts a fresh one.
 
@@ -113,6 +113,6 @@ The dial acts on the thread the T3 window is showing, through the composer:
   again to confirm, which takes T3 about half a second.
 - Pressing the dial selects the model's default level.
 - When the picker changes reasoning and shows **Fast** selected, it switches to **Standard**. The
-  step keys leave Fast as it is. agentctl never turns Fast on.
+  step keys leave Fast as it is. agentctrl never turns Fast on.
 - If no composer is visible, or the model has no reasoning levels, the dial shows `Unknown` or `N/A`
   and an alert.

@@ -1,6 +1,6 @@
 import { access } from "node:fs/promises";
 
-import { AgentctlError, toAgentctlError } from "../core/errors.js";
+import { AgentctrlError, toAgentctrlError } from "../core/errors.js";
 import { reasoningResult, type ComposerReasoning, type ReasoningAction, type ReasoningResult } from "../core/reasoning.js";
 import type { Session, SessionState } from "../core/session.js";
 import type { CommandRunner } from "../platform/process.js";
@@ -70,7 +70,7 @@ export class T3Adapter {
 
   async focus(): Promise<ActionResult> {
     if (!await this.#platform.focusT3()) {
-      throw new AgentctlError("UNAVAILABLE", "T3 Code does not have a focusable window.");
+      throw new AgentctrlError("UNAVAILABLE", "T3 Code does not have a focusable window.");
     }
     return { action: "focus", message: "Focused T3 Code.", verified: true };
   }
@@ -79,7 +79,7 @@ export class T3Adapter {
     try {
       await access(this.#executable);
     } catch (error) {
-      throw new AgentctlError("UNAVAILABLE", "The T3 Code application executable was not found.", {
+      throw new AgentctrlError("UNAVAILABLE", "The T3 Code application executable was not found.", {
         path: this.#executable,
       }, { cause: error });
     }
@@ -91,7 +91,7 @@ export class T3Adapter {
     // Ctrl+Shift+N (T3's chat.newLocal) starts a thread in the current project. Ctrl+N opens a
     // project picker instead, which hides the sidebar the keys are read from until it closes.
     if (!await this.#platform.focusT3("^+n")) {
-      throw new AgentctlError("UNAVAILABLE", "T3 Code does not have a focusable window.");
+      throw new AgentctrlError("UNAVAILABLE", "T3 Code does not have a focusable window.");
     }
     return { action: "new", message: "Started a new T3 thread in the current project with Ctrl+Shift+N.", verified: false };
   }
@@ -107,7 +107,7 @@ export class T3Adapter {
       "not-in-sidebar": "The thread is not in T3's sidebar. It may be settled, or the window may be showing another backend.",
       "ambiguous": "More than one sidebar row has this thread's title and project.",
     };
-    throw new AgentctlError(
+    throw new AgentctrlError(
       result.reason === "no-window" ? "UNAVAILABLE" : "NOT_FOUND",
       reasons[result.reason ?? ""] ?? "T3 did not open the thread.",
       { sessionId: session.id, reason: result.reason },
@@ -166,10 +166,10 @@ export class T3Adapter {
       serverVersion = environment.serverVersion;
       protocol = environment.orchestrationProtocolVersion;
       if (protocol !== T3_ORCHESTRATION_PROTOCOL) {
-        warnings.push(`T3 speaks orchestration protocol ${protocol}; agentctl expects ${T3_ORCHESTRATION_PROTOCOL}.`);
+        warnings.push(`T3 speaks orchestration protocol ${protocol}; agentctrl expects ${T3_ORCHESTRATION_PROTOCOL}.`);
       }
     } catch (error) {
-      warnings.push(toAgentctlError(error).message);
+      warnings.push(toAgentctrlError(error).message);
     }
     const composer = await this.#platform.readT3Reasoning().catch(() => null);
     const windowFound = composer !== null;
@@ -178,7 +178,7 @@ export class T3Adapter {
       const sessions = await this.listSessions(context);
       return { available: true, authenticated: true, serverVersion, protocol, sessions: sessions.length, windowFound, warnings };
     } catch (error) {
-      const normalized = toAgentctlError(error);
+      const normalized = toAgentctrlError(error);
       warnings.push(normalized.message);
       return {
         available: normalized.code !== "UNAVAILABLE" && normalized.code !== "STALE",
@@ -248,7 +248,7 @@ function deriveState(thread: T3ShellThread): {
 
 function reasoningTarget(action: Exclude<ReasoningAction, "get">, level: string | undefined): ReasoningTarget {
   if (action === "set") {
-    if (!level) throw new AgentctlError("INVALID_ARGUMENT", "reasoning set needs a level, such as High.");
+    if (!level) throw new AgentctrlError("INVALID_ARGUMENT", "reasoning set needs a level, such as High.");
     return { level };
   }
   if (action === "press") return { default: true };

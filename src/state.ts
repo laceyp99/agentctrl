@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 
-import { writeJsonAtomic, type AgentctlPaths } from "./config.js";
-import { AgentctlError } from "./core/errors.js";
+import { writeJsonAtomic, type AgentctrlPaths } from "./config.js";
+import { AgentctrlError } from "./core/errors.js";
 import type { Logger } from "./logging.js";
 
 export interface ControllerState {
@@ -16,11 +16,11 @@ export function defaultControllerState(now = new Date()): ControllerState {
 }
 
 export class StateStore {
-  readonly #paths: AgentctlPaths;
+  readonly #paths: AgentctrlPaths;
   readonly #logger: Logger;
   #writeQueue = Promise.resolve();
 
-  constructor(paths: AgentctlPaths, logger: Logger) {
+  constructor(paths: AgentctrlPaths, logger: Logger) {
     this.#paths = paths;
     this.#logger = logger;
   }
@@ -31,14 +31,14 @@ export class StateStore {
       return parseControllerState(value);
     } catch (error) {
       if (isNodeError(error) && error.code === "ENOENT") return defaultControllerState();
-      if (error instanceof AgentctlError || error instanceof SyntaxError) {
+      if (error instanceof AgentctrlError || error instanceof SyntaxError) {
         this.#logger.warn("Ignoring invalid controller state.", {
           path: this.#paths.stateFile,
           error: error.message,
         });
         return defaultControllerState();
       }
-      throw new AgentctlError("EXTERNAL_FAILURE", "Could not read controller state.", {
+      throw new AgentctrlError("EXTERNAL_FAILURE", "Could not read controller state.", {
         path: this.#paths.stateFile,
       }, { cause: error });
     }
@@ -74,14 +74,14 @@ export class StateStore {
 /** Accepts older state files; fields from the multi-harness version are ignored. */
 function parseControllerState(value: unknown): ControllerState {
   if (!value || typeof value !== "object") {
-    throw new AgentctlError("CONFIGURATION", "Controller state must be a JSON object.");
+    throw new AgentctrlError("CONFIGURATION", "Controller state must be a JSON object.");
   }
   const state = value as Record<string, unknown>;
   if (state.schemaVersion !== 1) {
-    throw new AgentctlError("CONFIGURATION", "Unsupported controller state schema.");
+    throw new AgentctrlError("CONFIGURATION", "Unsupported controller state schema.");
   }
   if (!isStringArray(state.slotIds)) {
-    throw new AgentctlError("CONFIGURATION", "Controller state contains invalid session identifiers.");
+    throw new AgentctrlError("CONFIGURATION", "Controller state contains invalid session identifiers.");
   }
   return {
     schemaVersion: 1,

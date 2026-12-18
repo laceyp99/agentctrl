@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { defaultConfig, resolveAgentctlPaths } from "../dist/config.js";
+import { defaultConfig, resolveAgentctrlPaths } from "../dist/config.js";
 import { AgentController } from "../dist/controller.js";
 import { parseCommandLine } from "../dist/dispatcher.js";
 import { nullLogger } from "../dist/logging.js";
@@ -17,8 +17,8 @@ function card(overrides = {}) {
 }
 
 async function withController(sessions, cards, run) {
-  const directory = await mkdtemp(join(tmpdir(), "agentctl-controller-"));
-  const paths = resolveAgentctlPaths(directory);
+  const directory = await mkdtemp(join(tmpdir(), "agentctrl-controller-"));
+  const paths = resolveAgentctrlPaths(directory);
   const calls = [];
   const adapter = {
     listSessions: async () => sessions,

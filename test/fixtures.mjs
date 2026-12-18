@@ -16,7 +16,7 @@ export function session(overrides = {}) {
   };
 }
 
-/** A T3 orchestration shell thread with only the fields agentctl reads. */
+/** A T3 orchestration shell thread with only the fields agentctrl reads. */
 export function shellThread(overrides = {}) {
   return {
     id: "thread-one",

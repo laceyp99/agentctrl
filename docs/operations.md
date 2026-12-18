@@ -82,7 +82,7 @@ uses them instead of opening the model picker:
 ```
 
 F13 and F14 are not on most keyboards, so they do not collide with typing. Any key T3 accepts works
-up to F16, with `mod`, `ctrl`, `shift`, or `alt`. agentctl reads the file again within ten seconds of
+up to F16, with `mod`, `ctrl`, `shift`, or `alt`. agentctrl reads the file again within ten seconds of
 a change.
 
 Keys only reach the window in front, so a dial turn brings T3 to the front. If T3 ignores the keys,
@@ -95,14 +95,14 @@ See [controller behavior](behavior.md) for the rules.
 Start with:
 
 ```powershell
-agentctl.cmd doctor --json
-agentctl.cmd sessions --json
+agentctrl.cmd doctor --json
+agentctrl.cmd sessions --json
 ```
 
-- **Every key shows `agentctl Offline`:** run `npm.cmd run build` in the checkout the plugin is
+- **Every key shows `agentctrl Offline`:** run `npm.cmd run build` in the checkout the plugin is
   linked from, so `dist/cli.js` exists. The plugin starts the bridge from there with Stream Deck's
-  own Node, so `node` and `agentctl.cmd` do not need to be on Stream Deck's `PATH`.
-- **`AUTH_REQUIRED`:** keep T3 running and run `agentctl.cmd authorize t3` again.
+  own Node, so `node` and `agentctrl.cmd` do not need to be on Stream Deck's `PATH`.
+- **`AUTH_REQUIRED`:** keep T3 running and run `agentctrl.cmd authorize t3` again.
 - **"T3 answered with a web page" or a protocol warning in doctor:** T3 changed its API. Compare
   `doctor`'s `serverVersion` and `protocol` with [discovery](discovery.md).
 - **A key alerts with `not-in-sidebar`:** the thread is settled, or the T3 window is showing a
@@ -112,8 +112,8 @@ agentctl.cmd sessions --json
 
 The bridge exits when its compiled CLI changes; the next plugin request starts the new build.
 
-Local files live under `%LOCALAPPDATA%\agentctl`. `secrets.json` holds the T3 token; do not share
-it. `agentctl.log` records operational metadata only, never prompt text or token values. `icons`
+Local files live under `%LOCALAPPDATA%\agentctrl`. `secrets.json` holds the T3 token; do not share
+it. `agentctrl.log` records operational metadata only, never prompt text or token values. `icons`
 holds the last project icon seen for each project; deleting it is safe, and the keys fill it again
 as the icons show in T3's sidebar.
 
@@ -122,8 +122,8 @@ as the icons show in T3's sidebar.
 `npm.cmd run plugin:simulate` builds the bridge and plugin, then plays the Stream Deck app's side
 of the plugin protocol. It starts the real plugin bundle, places every action on a simulated
 Stream Deck+, and prints what each key and the dial draw. The plugin talks to this checkout's
-bridge on a private pipe (`AGENTCTL_PIPE`), so a bridge already serving the physical deck is not
-involved. Both read the same token and slot state under `%LOCALAPPDATA%\agentctl`.
+bridge on a private pipe (`AGENTCTRL_PIPE`), so a bridge already serving the physical deck is not
+involved. Both read the same token and slot state under `%LOCALAPPDATA%\agentctrl`.
 
 With no steps it only reads. Steps after `--` run in order, each waiting until the plugin finishes:
 

@@ -8,7 +8,7 @@ import { nullLogger } from "../dist/logging.js";
 import { ProjectIconMemory } from "../dist/services/project-icons.js";
 
 test("a card whose icon is hidden gets its project's last icon, even after a restart", async () => {
-  const folder = await mkdtemp(join(tmpdir(), "agentctl-icons-"));
+  const folder = await mkdtemp(join(tmpdir(), "agentctrl-icons-"));
   const card = (projectIcon, environment = "PC") => ({ project: "Job-Search", environment, projectIcon });
   try {
     const first = new ProjectIconMemory(folder, nullLogger);

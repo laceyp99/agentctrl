@@ -1,4 +1,4 @@
-import { AgentctlError } from "./errors.js";
+import { AgentctrlError } from "./errors.js";
 
 /** Runs an operation with an abort signal and fails with TIMEOUT when it takes too long. */
 export async function runWithTimeout<T>(
@@ -11,7 +11,7 @@ export async function runWithTimeout<T>(
   const timeout = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
       controller.abort();
-      reject(new AgentctlError("TIMEOUT", `${label} did not respond within ${timeoutMs}ms.`, { label, timeoutMs }));
+      reject(new AgentctrlError("TIMEOUT", `${label} did not respond within ${timeoutMs}ms.`, { label, timeoutMs }));
     }, timeoutMs);
   });
   try {

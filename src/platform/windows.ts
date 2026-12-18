@@ -1,4 +1,4 @@
-import { AgentctlError } from "../core/errors.js";
+import { AgentctrlError } from "../core/errors.js";
 import type { ComposerReasoning } from "../core/reasoning.js";
 import type { SidebarCard } from "../core/sidebar.js";
 import type { CommandRunner } from "./process.js";
@@ -61,7 +61,7 @@ export class NativeWindowsPlatform implements WindowsPlatform {
   async openT3Thread(title: string, project: string): Promise<OpenThreadResult> {
     const value = await this.#host.request("open", { title, project });
     if (!isOpenThreadResult(value)) {
-      throw new AgentctlError("EXTERNAL_FAILURE", "The T3 sidebar helper returned an unexpected result.");
+      throw new AgentctrlError("EXTERNAL_FAILURE", "The T3 sidebar helper returned an unexpected result.");
     }
     return { opened: value.opened, reason: value.reason ?? null };
   }
@@ -78,7 +78,7 @@ export class NativeWindowsPlatform implements WindowsPlatform {
     if (value === null) return null;
     const cards = (value as { readonly cards?: unknown } | undefined)?.cards;
     if (!Array.isArray(cards) || !cards.every(isSidebarCard)) {
-      throw new AgentctlError("EXTERNAL_FAILURE", "The T3 sidebar helper returned unexpected cards.");
+      throw new AgentctrlError("EXTERNAL_FAILURE", "The T3 sidebar helper returned unexpected cards.");
     }
     return cards;
   }
@@ -109,8 +109,8 @@ export class NativeWindowsPlatform implements WindowsPlatform {
   }
 }
 
-function unexpectedComposer(): AgentctlError {
-  return new AgentctlError("EXTERNAL_FAILURE", "T3 returned an unexpected composer reasoning state.");
+function unexpectedComposer(): AgentctrlError {
+  return new AgentctrlError("EXTERNAL_FAILURE", "T3 returned an unexpected composer reasoning state.");
 }
 
 function isOpenThreadResult(value: unknown): value is { readonly opened: boolean; readonly reason: OpenThreadResult["reason"] } {

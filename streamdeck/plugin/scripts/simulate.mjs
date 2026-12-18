@@ -10,9 +10,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 
-const PLUGIN_DIR = fileURLToPath(new URL("../../com.patrick.agentctl.sdPlugin/", import.meta.url));
+const PLUGIN_DIR = fileURLToPath(new URL("../../com.patrick.agentctrl.sdPlugin/", import.meta.url));
 const DIST = new URL("../../../dist/", import.meta.url);
-const DEVICE = "agentctl-simulator";
+const DEVICE = "agentctrl-simulator";
 const STARTUP_TIMEOUT_MS = 20_000;
 const STEP_TIMEOUT_MS = 45_000;
 const SETTLE_MS = 400;
@@ -111,7 +111,7 @@ async function startBridge(pipe, verbose) {
   }
   const [{ createApplication }, { serveDispatcher }] = modules;
   const application = await createApplication(process.env);
-  // Mirror `agentctl serve`: start the T3 window helper before the first key press.
+  // Mirror `agentctrl serve`: start the T3 window helper before the first key press.
   platform = application.platform;
   platform.warm();
   const inner = application.controller.dispatcher;
@@ -257,7 +257,7 @@ async function main() {
   const verbose = args.includes("--verbose");
   const steps = args.filter((value) => !value.startsWith("--")).map(parseStep);
 
-  const pipe = `\\\\.\\pipe\\agentctl-sim-${process.pid}`;
+  const pipe = `\\\\.\\pipe\\agentctrl-sim-${process.pid}`;
   await startBridge(pipe, verbose);
 
   const manifest = JSON.parse(await readFile(join(PLUGIN_DIR, "manifest.json"), "utf8"));
@@ -290,7 +290,7 @@ async function main() {
     "-pluginUUID", pluginUUID,
     "-registerEvent", "registerPlugin",
     "-info", JSON.stringify(info),
-  ], { cwd: PLUGIN_DIR, env: { ...process.env, AGENTCTL_PIPE: pipe }, stdio: ["ignore", "pipe", "pipe"] });
+  ], { cwd: PLUGIN_DIR, env: { ...process.env, AGENTCTRL_PIPE: pipe }, stdio: ["ignore", "pipe", "pipe"] });
   const output = (chunk) => {
     for (const line of chunk.toString().split(/\r?\n/).filter(Boolean)) {
       if (verbose) log(`plugin: ${line}`);

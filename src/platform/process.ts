@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 
-import { AgentctlError } from "../core/errors.js";
+import { AgentctrlError } from "../core/errors.js";
 
 export interface CommandOutput {
   readonly exitCode: number;
@@ -44,7 +44,7 @@ export class NodeCommandRunner implements CommandRunner {
       }
       child.once("error", (error) => {
         if (timer) clearTimeout(timer);
-        reject(new AgentctlError("EXTERNAL_FAILURE", `Could not start '${file}'.`, { file }, { cause: error }));
+        reject(new AgentctrlError("EXTERNAL_FAILURE", `Could not start '${file}'.`, { file }, { cause: error }));
       });
       child.once("close", (code) => {
         if (timer) clearTimeout(timer);

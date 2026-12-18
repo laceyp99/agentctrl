@@ -1,4 +1,4 @@
-import { AgentctlError } from "./errors.js";
+import { AgentctrlError } from "./errors.js";
 import { sessionWorkspacePath, type Session, type WorkspaceKind } from "./session.js";
 
 export type WorkspaceContextSource = "last-selected" | "top-ranked";
@@ -31,5 +31,5 @@ export function resolveWorkspaceContext(input: {
     return { session: candidate.session, path: workspace.path, kind: workspace.kind, source: candidate.source };
   }
 
-  throw new AgentctlError("NOT_FOUND", "No T3 session has a workspace folder to open.");
+  throw new AgentctrlError("NOT_FOUND", "No T3 session has a workspace folder to open.");
 }

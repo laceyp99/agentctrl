@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 
-import { AgentctlError } from "../core/errors.js";
+import { AgentctrlError } from "../core/errors.js";
 import { nullLogger, type Logger } from "../logging.js";
 
 const REQUEST_TIMEOUT_MS = 8_000;
@@ -42,7 +42,7 @@ export class UiHost {
     const id = this.#nextId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        this.#stop(new AgentctlError("TIMEOUT", `The T3 window helper did not answer '${operation}' in time.`));
+        this.#stop(new AgentctrlError("TIMEOUT", `The T3 window helper did not answer '${operation}' in time.`));
       }, this.#timeoutMs);
       this.#pending.set(id, { operation, startedAt: performance.now(), resolve, reject, timer });
       child.stdin.write(`${asciiJson({ id, op: operation, ...fields })}\n`);
@@ -58,7 +58,7 @@ export class UiHost {
   }
 
   dispose(): void {
-    this.#stop(new AgentctlError("UNAVAILABLE", "The T3 window helper was stopped."));
+    this.#stop(new AgentctrlError("UNAVAILABLE", "The T3 window helper was stopped."));
   }
 
   #ensureRunning(): ChildProcessWithoutNullStreams {
@@ -72,11 +72,11 @@ export class UiHost {
     child.stdin.on("error", () => undefined);
     createInterface({ input: child.stdout }).on("line", (line) => this.#receive(line));
     child.once("error", (error) => {
-      if (this.#child === child) this.#stop(new AgentctlError("EXTERNAL_FAILURE", "Could not start the T3 window helper.", {}, { cause: error }));
+      if (this.#child === child) this.#stop(new AgentctrlError("EXTERNAL_FAILURE", "Could not start the T3 window helper.", {}, { cause: error }));
     });
     child.once("exit", (code) => {
       if (this.#child !== child) return;
-      this.#stop(new AgentctlError("EXTERNAL_FAILURE", "The T3 window helper exited.", {
+      this.#stop(new AgentctrlError("EXTERNAL_FAILURE", "The T3 window helper exited.", {
         exitCode: code,
         stderr: this.#stderr.trim().slice(0, 500),
       }));
@@ -101,7 +101,7 @@ export class UiHost {
     if (message.ok === true) {
       pending.resolve(message.data ?? null);
     } else {
-      pending.reject(new AgentctlError("EXTERNAL_FAILURE", `The T3 window helper failed: ${String(message.error)}`, {
+      pending.reject(new AgentctrlError("EXTERNAL_FAILURE", `The T3 window helper failed: ${String(message.error)}`, {
         operation: pending.operation,
       }));
     }

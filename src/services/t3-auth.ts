@@ -1,13 +1,13 @@
 import { access, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { writeJsonAtomic, type AgentctlConfig, type AgentctlPaths } from "../config.js";
-import { AgentctlError } from "../core/errors.js";
+import { writeJsonAtomic, type AgentctrlConfig, type AgentctrlPaths } from "../config.js";
+import { AgentctrlError } from "../core/errors.js";
 import type { CommandRunner } from "../platform/process.js";
 
 export interface T3AuthorizationResult {
   readonly authorized: true;
-  readonly label: "agentctl";
+  readonly label: "agentctrl";
   readonly expiresIn: "365d";
   readonly secretFile: string;
 }
@@ -15,7 +15,7 @@ export interface T3AuthorizationResult {
 /** Windows process name of the installed T3 Code Nightly desktop app. */
 export const T3_PROCESS_NAME = "T3 Code (Nightly)";
 
-/** The only T3 permissions agentctl needs: read threads and run thread commands. */
+/** The only T3 permissions agentctrl needs: read threads and run thread commands. */
 export const T3_TOKEN_SCOPES = ["orchestration:read", "orchestration:operate"] as const;
 
 export function t3ExecutablePath(localAppData: string): string {
@@ -23,8 +23,8 @@ export function t3ExecutablePath(localAppData: string): string {
 }
 
 export async function authorizeT3(options: {
-  readonly config: AgentctlConfig;
-  readonly paths: AgentctlPaths;
+  readonly config: AgentctrlConfig;
+  readonly paths: AgentctrlPaths;
   readonly runner: CommandRunner;
   readonly localAppData: string;
   readonly childEnvironment: NodeJS.ProcessEnv;
@@ -36,7 +36,7 @@ export async function authorizeT3(options: {
   try {
     await Promise.all([access(electron), access(archive)]);
   } catch (error) {
-    throw new AgentctlError("UNAVAILABLE", "The installed T3 authorization CLI was not found.", {
+    throw new AgentctrlError("UNAVAILABLE", "The installed T3 authorization CLI was not found.", {
       installation,
     }, { cause: error });
   }
@@ -46,7 +46,7 @@ export async function authorizeT3(options: {
     "auth", "session", "issue",
     "--base-dir", baseDirectory,
     "--ttl", "365d",
-    "--label", "agentctl",
+    "--label", "agentctrl",
     ...T3_TOKEN_SCOPES.flatMap((scope) => ["--scope", scope]),
     "--token-only",
     "--log-level", "none",
@@ -56,7 +56,7 @@ export async function authorizeT3(options: {
   });
   const token = result.stdout.trim();
   if (result.exitCode !== 0 || token.length < 32 || /\s/.test(token)) {
-    throw new AgentctlError("EXTERNAL_FAILURE", "T3 could not issue a scoped bearer session.", {
+    throw new AgentctrlError("EXTERNAL_FAILURE", "T3 could not issue a scoped bearer session.", {
       exitCode: result.exitCode,
     });
   }
@@ -66,7 +66,7 @@ export async function authorizeT3(options: {
     if (value && typeof value === "object" && !Array.isArray(value)) current = value as Record<string, unknown>;
   } catch (error) {
     if (!isNodeError(error) || error.code !== "ENOENT") {
-      throw new AgentctlError("CONFIGURATION", "Existing agentctl secrets are invalid.", {}, { cause: error });
+      throw new AgentctrlError("CONFIGURATION", "Existing agentctrl secrets are invalid.", {}, { cause: error });
     }
   }
   await writeJsonAtomic(options.paths.secretFile, {
@@ -76,7 +76,7 @@ export async function authorizeT3(options: {
   });
   return {
     authorized: true,
-    label: "agentctl",
+    label: "agentctrl",
     expiresIn: "365d",
     secretFile: options.paths.secretFile,
   };

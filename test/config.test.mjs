@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { defaultConfig, loadConfig, resolveAgentctlPaths, writeJsonAtomic } from "../dist/config.js";
+import { defaultConfig, loadConfig, resolveAgentctrlPaths, writeJsonAtomic } from "../dist/config.js";
 
 test("config defaults point at the T3 runtime and VS Code", () => {
   const config = defaultConfig({ USERPROFILE: "C:\\Users\\Test" });
@@ -14,8 +14,8 @@ test("config defaults point at the T3 runtime and VS Code", () => {
 });
 
 test("config loading merges only known validated fields", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "agentctl-config-"));
-  const paths = resolveAgentctlPaths(directory);
+  const directory = await mkdtemp(join(tmpdir(), "agentctrl-config-"));
+  const paths = resolveAgentctrlPaths(directory);
   try {
     await writeJsonAtomic(paths.configFile, {
       schemaVersion: 2,
@@ -33,8 +33,8 @@ test("config loading merges only known validated fields", async () => {
 });
 
 test("multi-harness config files are rejected with a pointer to the example", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "agentctl-config-"));
-  const paths = resolveAgentctlPaths(directory);
+  const directory = await mkdtemp(join(tmpdir(), "agentctrl-config-"));
+  const paths = resolveAgentctrlPaths(directory);
   try {
     await writeJsonAtomic(paths.configFile, { schemaVersion: 1, adapters: { pi: { enabled: true } } });
     await assert.rejects(loadConfig(paths), (error) => error.code === "CONFIGURATION" && /config\.example/.test(error.message));
@@ -44,8 +44,8 @@ test("multi-harness config files are rejected with a pointer to the example", as
 });
 
 test("invalid JSON is a typed configuration failure", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "agentctl-config-"));
-  const paths = resolveAgentctlPaths(directory);
+  const directory = await mkdtemp(join(tmpdir(), "agentctrl-config-"));
+  const paths = resolveAgentctrlPaths(directory);
   try {
     await writeFile(paths.configFile, "not-json", "utf8");
     await assert.rejects(loadConfig(paths), (error) => error.code === "CONFIGURATION");

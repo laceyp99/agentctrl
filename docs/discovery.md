@@ -2,7 +2,7 @@
 
 Discovery date: 2026-12-17
 
-This records the installed T3 interfaces `agentctl` depends on, so the next T3 change is quick to
+This records the installed T3 interfaces `agentctrl` depends on, so the next T3 change is quick to
 diagnose. It omits credentials, prompt text, and thread titles.
 
 ## T3 Code Nightly 0.1.17
@@ -13,33 +13,33 @@ diagnose. It omits credentials, prompt text, and thread titles.
   Electron binary with `ELECTRON_RUN_AS_NODE=1`.
 - The running server advertises itself in `%USERPROFILE%\.t3\userdata\server-runtime.json`.
 - `GET /.well-known/t3/environment` needs no token and reports `serverVersion` and
-  `orchestrationProtocolVersion` (2 at discovery). `agentctl doctor` warns when the protocol changes.
+  `orchestrationProtocolVersion` (2 at discovery). `agentctrl doctor` warns when the protocol changes.
 
 ### Authorization
 
 `t3 auth session issue` issues bearer tokens. Its default scopes include filesystem, terminal, and
-settings writes, so `agentctl authorize t3` passes `--scope orchestration:read --scope
+settings writes, so `agentctrl authorize t3` passes `--scope orchestration:read --scope
 orchestration:operate` explicitly. Revoked tokens return `401` with `session_revoked`.
 
 ### Reading threads
 
 - `GET /api/orchestration/shell?omitOlderSettled=true&omitIdleSubagents=true` returns all projects
   and threads. It requires the `x-t3-orchestration-protocol: 2` header and answers `400` without it.
-  At discovery it returned about 1.6 MB for 674 threads in roughly 300 to 400 ms; agentctl caches it
+  At discovery it returned about 1.6 MB for 674 threads in roughly 300 to 400 ms; agentctrl caches it
   for two seconds.
 - Thread fields used: `status`, `pendingRuntimeRequest`, `hasActionableProposedPlan`,
   `lastErrorClass`, `usageLimitResetAt`, `settledOverride`, `settledAt`, `snoozedUntil`, `pinnedAt`,
   `lineage.parentThreadId`, `worktreePath`, `providerInstanceId`, `updatedAt`.
 - The old `GET /api/orchestration/snapshot` and `POST /api/orchestration/dispatch` routes are gone.
   T3 answers unknown routes with its web page (`200 text/html`), so the client treats any non-JSON
-  answer as a moved route. Writes now go over T3's WebSocket RPC; agentctl does not use them.
+  answer as a moved route. Writes now go over T3's WebSocket RPC; agentctrl does not use them.
 
 ### Desktop window
 
 - Thread links (`t3-thread://v2/<environment>/<thread>`) exist, but the desktop app only forwards
   launch URLs for backend pairing, files, and web previews. There is no thread deep link, and
   `Ctrl+1` through `Ctrl+9` follow a sidebar order (pins, groups, manual reordering) that the API
-  does not expose. agentctl clicks sidebar rows instead.
+  does not expose. agentctrl clicks sidebar rows instead.
 - Chromium exposes the window to UI Automation once a client asks. Useful elements:
   - Window: named `<project title> / <thread title>` for the thread it is showing. After a sidebar
     click it changes in roughly 0.3 to 0.5 seconds, and the composer follows up to about 0.35
@@ -64,16 +64,16 @@ orchestration:operate` explicitly. Revoked tokens return `401` with `session_rev
   - Composer model picker: `Button` named `<model>, <level>` (Codex appends ` · Standard` or
     ` · Fast`) with ExpandCollapse. Expanded, it contains a `Group` named `Reasoning` of
     `RadioButton`s (the default is named like `Medium Default`) and a `Fast Mode` group with
-    `Standard` and `Fast`. Codex also lists a lowercase `persistent` entry, which agentctl skips.
+    `Standard` and `Fast`. Codex also lists a lowercase `persistent` entry, which agentctrl skips.
 - `Ctrl+N` (`chat.new`) opens a modal **Command palette** listing projects to start a thread in.
   While it, or any dialog, is open, Chromium hides the rest of the window from UI Automation: the
   sidebar reads as empty. `Ctrl+Shift+N` (`chat.newLocal`) starts a draft in the current project
   without a dialog, and `Ctrl+Alt+N` (`chat.newWithoutProject`) starts one with no project. All
   apply when the terminal does not have focus.
 - A new-thread draft also shows a `Run context: <backend>, <workspace>` button with ExpandCollapse,
-  shaped like the model picker; agentctl skips names with a `Label: ` prefix.
+  shaped like the model picker; agentctrl skips names with a `Label: ` prefix.
 - T3 has `composer.increaseEffort` and `composer.decreaseEffort` keybinding commands with no default
-  keys. They step the level without opening the picker, which agentctl prefers when the user's
+  keys. They step the level without opening the picker, which agentctrl prefers when the user's
   `keybindings.json` binds both. Keys only reach the foreground window, so each step brings T3 to the
   front. T3's key names accept `f1` through `f24`; SendKeys stops at `F16`.
 - `~/.t3/caches/<provider>.json` holds each model's `capabilities.optionDescriptors`; the one labeled
@@ -85,11 +85,11 @@ orchestration:operate` explicitly. Revoked tokens return `401` with `session_rev
 ### Provider reasoning options (for reference)
 
 Stored in each thread's `modelSelection.options`: Codex `reasoningEffort`, Claude `effort`, Pi
-`thinking`, OpenCode `variant`. agentctl matches levels by their labels, so it does not depend on
+`thinking`, OpenCode `variant`. agentctrl matches levels by their labels, so it does not depend on
 these names.
 
 ## Known limit
 
-The T3 window can show threads from other backends. agentctl lists only threads from the local
+The T3 window can show threads from other backends. agentctrl lists only threads from the local
 server in `server-runtime.json`; a key for a thread the window is not showing reports
 `not-in-sidebar`.

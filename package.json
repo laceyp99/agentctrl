@@ -1,11 +1,11 @@
 {
-  "name": "agentctl",
+  "name": "agentctrl",
   "version": "0.1.0",
   "private": true,
   "description": "Local Stream Deck bridge for T3 Code",
   "type": "module",
   "bin": {
-    "agentctl": "./dist/cli.js"
+    "agentctrl": "./dist/cli.js"
   },
   "engines": {
     "node": ">=22.0.0"

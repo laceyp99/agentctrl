@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { resolveAgentctlPaths } from "../dist/config.js";
+import { resolveAgentctrlPaths } from "../dist/config.js";
 import { nullLogger } from "../dist/logging.js";
 import { StateStore } from "../dist/state.js";
 
 async function withStore(run) {
-  const directory = await mkdtemp(join(tmpdir(), "agentctl-state-"));
-  const paths = resolveAgentctlPaths(directory);
+  const directory = await mkdtemp(join(tmpdir(), "agentctrl-state-"));
+  const paths = resolveAgentctrlPaths(directory);
   try {
     await run(new StateStore(paths, nullLogger), paths);
   } finally {

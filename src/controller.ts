@@ -1,6 +1,6 @@
 import type { ActionResult, T3Adapter } from "./adapters/t3.js";
-import type { AgentctlConfig, AgentctlPaths } from "./config.js";
-import { AgentctlError } from "./core/errors.js";
+import type { AgentctrlConfig, AgentctrlPaths } from "./config.js";
+import { AgentctrlError } from "./core/errors.js";
 import { isReasoningAction } from "./core/reasoning.js";
 import type { Session } from "./core/session.js";
 import { runWithTimeout } from "./core/timeout.js";
@@ -18,8 +18,8 @@ export class AgentController {
   readonly #adapter: T3Adapter;
   readonly #aggregator: SessionAggregator;
   readonly #stateStore: StateStore;
-  readonly #config: AgentctlConfig;
-  readonly #paths: AgentctlPaths;
+  readonly #config: AgentctrlConfig;
+  readonly #paths: AgentctrlPaths;
   readonly #logger: Logger;
   readonly #platform: WindowsPlatform;
   readonly #runner: CommandRunner;
@@ -29,8 +29,8 @@ export class AgentController {
     readonly adapter: T3Adapter;
     readonly aggregator: SessionAggregator;
     readonly stateStore: StateStore;
-    readonly config: AgentctlConfig;
-    readonly paths: AgentctlPaths;
+    readonly config: AgentctrlConfig;
+    readonly paths: AgentctrlPaths;
     readonly logger: Logger;
     readonly platform: WindowsPlatform;
     readonly runner: CommandRunner;
@@ -85,7 +85,7 @@ export class AgentController {
 
   async #openSession(request: CommandRequest): Promise<ActionResult> {
     const id = request.arguments[0];
-    if (!id) throw new AgentctlError("INVALID_ARGUMENT", "A T3 thread id is required.");
+    if (!id) throw new AgentctrlError("INVALID_ARGUMENT", "A T3 thread id is required.");
     return this.#open(await this.#aggregator.find(id));
   }
 
@@ -98,7 +98,7 @@ export class AgentController {
   async #reasoning(request: CommandRequest) {
     const action = (request.arguments[0] ?? "get").toLowerCase();
     if (!isReasoningAction(action)) {
-      throw new AgentctlError("INVALID_ARGUMENT", "Reasoning takes get, set <level>, up, down, or press.", { action });
+      throw new AgentctrlError("INVALID_ARGUMENT", "Reasoning takes get, set <level>, up, down, or press.", { action });
     }
     // Levels can be two words ("Extra High"), quoted or not.
     const level = request.arguments.slice(1).join(" ").trim();
@@ -114,7 +114,7 @@ export class AgentController {
           lastSelectedSessionId: (await this.#stateStore.load()).lastSelectedSessionId,
         });
     if (!await this.#platform.commandExists(this.#config.editor.command)) {
-      throw new AgentctlError("UNAVAILABLE", `Editor command '${this.#config.editor.command}' is unavailable.`);
+      throw new AgentctrlError("UNAVAILABLE", `Editor command '${this.#config.editor.command}' is unavailable.`);
     }
     this.#platform.openWorkspace(resolution.path, this.#config.editor.command, this.#config.editor.arguments);
     await this.#stateStore.recordSelection(resolution.session.id);
@@ -143,9 +143,9 @@ export class AgentController {
   }
 
   async #authorize(request: CommandRequest) {
-    if (request.arguments[0] !== "t3") throw new AgentctlError("INVALID_ARGUMENT", "Only 'authorize t3' is supported.");
+    if (request.arguments[0] !== "t3") throw new AgentctrlError("INVALID_ARGUMENT", "Only 'authorize t3' is supported.");
     const localAppData = this.#environment.LOCALAPPDATA;
-    if (!localAppData) throw new AgentctlError("CONFIGURATION", "LOCALAPPDATA is unavailable.");
+    if (!localAppData) throw new AgentctrlError("CONFIGURATION", "LOCALAPPDATA is unavailable.");
     return authorizeT3({
       config: this.#config,
       paths: this.#paths,
@@ -170,6 +170,6 @@ function stringOption(request: CommandRequest, name: string): string | null {
 
 function requiredInteger(value: string | undefined, message: string): number {
   const parsed = value ? Number(value) : Number.NaN;
-  if (!Number.isInteger(parsed)) throw new AgentctlError("INVALID_ARGUMENT", message, { value });
+  if (!Number.isInteger(parsed)) throw new AgentctrlError("INVALID_ARGUMENT", message, { value });
   return parsed;
 }

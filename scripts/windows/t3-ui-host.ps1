@@ -4,7 +4,7 @@ param(
     [string]$ProcessName
 )
 
-# Long-running UI Automation host for the agentctl bridge. It reads one JSON request per line on
+# Long-running UI Automation host for the agentctrl bridge. It reads one JSON request per line on
 # stdin and answers with one JSON line on stdout: {"id":1,"ok":true,"data":...}.
 # Staying alive skips PowerShell's ~0.5 s startup on every key press and lets it remember the T3
 # window and the composer's model picker, so most requests take milliseconds.
@@ -27,7 +27,7 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.For
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
-public static class AgentctlUi {
+public static class AgentctrlUi {
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -39,14 +39,14 @@ public static class AgentctlUi {
 }
 '@
 # Physical pixels everywhere, so UI Automation rectangles line up with window captures.
-[void][AgentctlUi]::SetProcessDPIAware()
+[void][AgentctrlUi]::SetProcessDPIAware()
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
-public static class AgentctlIcons {
+public static class AgentctrlIcons {
     // Crops a square from the window capture, scales it, and makes the card's background
     // transparent, so the icon sits cleanly on any key color. Returns a base64 PNG.
     public static string Crop(Bitmap shot, Rectangle source, int size) {
@@ -159,19 +159,19 @@ function Get-T3Window {
 
 function Set-T3Foreground {
     if ($null -eq (Get-T3Window)) { return $false }
-    if ([AgentctlUi]::IsIconic($script:handle)) {
-        [void][AgentctlUi]::ShowWindowAsync($script:handle, 9)
+    if ([AgentctrlUi]::IsIconic($script:handle)) {
+        [void][AgentctrlUi]::ShowWindowAsync($script:handle, 9)
         Start-Sleep -Milliseconds 100
     }
     for ($attempt = 0; $attempt -lt 3; $attempt++) {
         if ($attempt -eq 1) {
             # Windows only lets the process that received the last input take the foreground.
             # A synthetic Alt tap counts as input and lifts that lock.
-            [AgentctlUi]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
-            [AgentctlUi]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+            [AgentctrlUi]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+            [AgentctrlUi]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
         }
-        [void][AgentctlUi]::SetForegroundWindow($script:handle)
-        if ([AgentctlUi]::GetForegroundWindow() -eq $script:handle) { return $true }
+        [void][AgentctrlUi]::SetForegroundWindow($script:handle)
+        if ([AgentctrlUi]::GetForegroundWindow() -eq $script:handle) { return $true }
         Start-Sleep -Milliseconds 30
     }
     return $false
@@ -335,7 +335,7 @@ function New-CardIcons($Shot, $Card, $Visible) {
     $crop = {
         param($Source, $Size)
         if ($Source.X -lt 0 -or $Source.Right -gt $Shot.bitmap.Width -or $Source.Y -lt $top -or $Source.Bottom -gt $bottom) { return $null }
-        return [AgentctlIcons]::Crop($Shot.bitmap, $Source, $Size)
+        return [AgentctrlIcons]::Crop($Shot.bitmap, $Source, $Size)
     }
     return @{
         project = & $crop $projectSource 52
@@ -354,18 +354,18 @@ function Test-Dialog {
 
 # Renders the window, covered or not; a minimized window has nothing to render.
 function Get-WindowShot {
-    if ([AgentctlUi]::IsIconic($script:handle)) { return $null }
+    if ([AgentctrlUi]::IsIconic($script:handle)) { return $null }
     $bounds = $script:window.Current.BoundingRectangle
     if ($bounds.Width -lt 1 -or $bounds.Height -lt 1) { return $null }
     $bitmap = New-Object System.Drawing.Bitmap ([int]$bounds.Width), ([int]$bounds.Height)
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
     $context = $graphics.GetHdc()
-    try { $rendered = [AgentctlUi]::PrintWindow($script:handle, $context, 2) } finally {
+    try { $rendered = [AgentctrlUi]::PrintWindow($script:handle, $context, 2) } finally {
         $graphics.ReleaseHdc($context)
         $graphics.Dispose()
     }
     if (-not $rendered) { $bitmap.Dispose(); return $null }
-    return @{ bitmap = $bitmap; left = $bounds.X; top = $bounds.Y; scale = [AgentctlUi]::GetDpiForWindow($script:handle) / 96.0 }
+    return @{ bitmap = $bitmap; left = $bounds.X; top = $bounds.Y; scale = [AgentctrlUi]::GetDpiForWindow($script:handle) / 96.0 }
 }
 
 # The first thread cards of T3's sidebar, top to bottom, as the user sees them.
@@ -512,7 +512,7 @@ function Invoke-SetReasoning($Request) {
             if ($target -ne $selected) { $options[$target].GetCurrentPattern($SelectionItemPattern).Select() }
             $wanted = $labels[$target]
 
-            # agentctl never leaves Fast mode on when it changes reasoning.
+            # agentctrl never leaves Fast mode on when it changes reasoning.
             $speed = $script:window.FindFirst($Scope::Descendants, $FastModeGroup)
             if ($null -ne $speed) {
                 $fast = $speed.FindFirst($Scope::Descendants, (New-And $RadioCondition (New-Condition $Automation::NameProperty 'Fast')))

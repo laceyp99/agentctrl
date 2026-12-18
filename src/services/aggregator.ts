@@ -1,5 +1,5 @@
-import type { AgentctlConfig, AgentctlPaths } from "../config.js";
-import { AgentctlError } from "../core/errors.js";
+import type { AgentctrlConfig, AgentctrlPaths } from "../config.js";
+import { AgentctrlError } from "../core/errors.js";
 import { rankSessions, SESSION_SLOT_COUNT } from "../core/ranking.js";
 import type { Session } from "../core/session.js";
 import { cardIsUnread, sessionFromCard } from "../core/sidebar.js";
@@ -39,8 +39,8 @@ export class SessionAggregator {
   readonly #adapter: Pick<T3Adapter, "listSessions">;
   readonly #platform: Pick<WindowsPlatform, "readT3Sidebar">;
   readonly #stateStore: StateStore;
-  readonly #config: AgentctlConfig;
-  readonly #paths: AgentctlPaths;
+  readonly #config: AgentctrlConfig;
+  readonly #paths: AgentctrlPaths;
   readonly #logger: Logger;
   readonly #projectIcons: ProjectIconMemory;
   #lastResult: { readonly value: AggregatedSessions; readonly completedAt: number } | null = null;
@@ -50,8 +50,8 @@ export class SessionAggregator {
     readonly adapter: Pick<T3Adapter, "listSessions">;
     readonly platform: Pick<WindowsPlatform, "readT3Sidebar">;
     readonly stateStore: StateStore;
-    readonly config: AgentctlConfig;
-    readonly paths: AgentctlPaths;
+    readonly config: AgentctrlConfig;
+    readonly paths: AgentctrlPaths;
     readonly logger: Logger;
   }) {
     this.#adapter = options.adapter;
@@ -117,14 +117,14 @@ export class SessionAggregator {
   /** Uses the assignment the keys were last drawn from, so a press opens what the key shows. */
   async getSlot(slot: number): Promise<Session> {
     if (!Number.isInteger(slot) || slot < 1 || slot > SESSION_SLOT_COUNT) {
-      throw new AgentctlError("INVALID_ARGUMENT", "Session slot must be an integer from 1 through 4.", { slot });
+      throw new AgentctrlError("INVALID_ARGUMENT", "Session slot must be an integer from 1 through 4.", { slot });
     }
     const cached = this.#lastResult;
     const result = cached && Date.now() - cached.completedAt <= SLOT_CACHE_MAX_AGE_MS
       ? cached.value
       : await this.refresh();
     const session = result.slots[slot - 1]?.session;
-    if (!session) throw new AgentctlError("NOT_FOUND", `Session slot ${slot} is empty.`, { slot });
+    if (!session) throw new AgentctrlError("NOT_FOUND", `Session slot ${slot} is empty.`, { slot });
     return session;
   }
 
@@ -137,7 +137,7 @@ export class SessionAggregator {
     if (fresh) return fresh;
     const result = await this.refresh();
     const session = result.all.find((candidate) => candidate.id === sessionId);
-    if (!session) throw new AgentctlError("NOT_FOUND", "Session is no longer available.", { sessionId });
+    if (!session) throw new AgentctrlError("NOT_FOUND", "Session is no longer available.", { sessionId });
     return session;
   }
 }

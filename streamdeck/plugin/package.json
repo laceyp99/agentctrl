@@ -1,13 +1,13 @@
 {
-  "name": "agentctl-streamdeck",
+  "name": "agentctrl-streamdeck",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "rollup -c",
-    "check": "tsc --noEmit && npm run build && streamdeck validate ../com.patrick.agentctl.sdPlugin",
-    "link": "streamdeck link ../com.patrick.agentctl.sdPlugin",
-    "pack": "streamdeck pack ../com.patrick.agentctl.sdPlugin"
+    "check": "tsc --noEmit && npm run build && streamdeck validate ../com.patrick.agentctrl.sdPlugin",
+    "link": "streamdeck link ../com.patrick.agentctrl.sdPlugin",
+    "pack": "streamdeck pack ../com.patrick.agentctrl.sdPlugin"
   },
   "dependencies": {
     "@elgato/streamdeck": "^2.1.0"
