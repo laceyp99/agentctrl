@@ -69,12 +69,6 @@ seconds old), and the key's tan open-thread bar moves to it at once. The bridge 
 If no row matches, or two rows share the same title and project, the key shows an alert instead of
 guessing.
 
-## Workspace routing
-
-Pressing or opening a session records it as the last selected session. `workspace open` uses, in
-order, an explicit `--slot`/`--session`, the last selected session, then the top-ranked session. The
-thread's worktree wins over the project folder.
-
 ## Window helper
 
 The bridge keeps one PowerShell UI Automation process (`scripts/windows/t3-ui-host.ps1`) running

@@ -5,15 +5,15 @@
 Linking the plugin only makes its actions available in Stream Deck. Place them yourself, so the
 rest of your profile is preserved. This layout is a starting point; any key works:
 
-![A Stream Deck+ with four session keys on the top row, Focus, New, Folder, and Launch on the bottom row, and the reasoning gauge on the first dial's touch strip](images/deck.svg)
+![A Stream Deck+ with four session keys on the top row, Focus, New, and Launch on the bottom row, and the reasoning gauge on the first dial's touch strip](images/deck.svg)
 
 | Position | Action |
 |---|---|
 | Keys 1-4 | Session Slot 1 to 4 |
 | Key 5 | Focus T3 |
 | Key 6 | New Session |
-| Key 7 | Open Workspace |
-| Key 8 | Launch T3 |
+| Key 7 | Launch T3 |
+| Key 8 | Unassigned |
 | Dial 1 | Reasoning |
 | Dials 2-4 | Unassigned |
 
@@ -49,7 +49,7 @@ of their own; they fill the first slots. A slot with no thread shows **Empty**, 
 
 ## Controls
 
-![Each control: a session key, the Focus, New, Folder, and Launch keys, and the reasoning dial's touch strip](images/controls.svg)
+![Each control: a session key, the Focus, New, and Launch keys, and the reasoning dial's touch strip](images/controls.svg)
 
 - A session key moves the tan bar to itself at once, opens its thread by clicking the matching card
   in T3's sidebar, then records it as the selected session. T3 shows the thread within about a
@@ -60,8 +60,6 @@ of their own; they fill the first slots. A slot with no thread shows **Empty**, 
   T3's `Ctrl+N` opens a project picker instead, and while any dialog like it is open T3 hides its
   sidebar, so the session keys keep showing the last cards they read. Pressing a session key closes
   the dialog first.
-- Open Workspace opens the last pressed session's worktree or project folder in VS Code, otherwise
-  the top-ranked session's.
 - The Reasoning dial steps through the open thread's model levels and shows each new level at once.
   With step keys bound (below), T3 follows in about 0.1 seconds without opening its model picker;
   otherwise the picker flashes open and T3 follows about half a second later. Pressing the dial resets
@@ -74,7 +72,7 @@ of their own; they fill the first slots. A slot with no thread shows **Empty**, 
 
 ![The dial's touch strip in green at Medium, orange at High, red at Max, purple at Ultra, and dimmed while T3 catches up](images/reasoning-dial.svg)
 
-The Focus, Launch, New, and Folder (Open Workspace) keys are black with one accent color each, to
+The Focus, Launch, and New keys are black with one accent color each, to
 match the session keys. Stream Deck reads the plugin's images and the dial layout when the
 app starts, so restart the Stream Deck app after updating the plugin to see changed artwork.
 
@@ -116,7 +114,6 @@ agentctrl.cmd sessions --json
 - **A key alerts with `not-in-sidebar`:** the thread is settled, or the T3 window is showing a
   different backend.
 - **The dial shows `Unknown`:** no T3 window with a composer is open.
-- **Workspace open fails:** confirm `code.cmd` is on `PATH`, or change `editor.command` in config.
 
 The bridge exits when its compiled CLI changes; the next plugin request starts the new build.
 
@@ -143,7 +140,7 @@ npm.cmd run plugin:simulate -- press:slot2 dial-press --verbose
 
 | Step | Effect |
 |---|---|
-| `press:<key>` | Presses `slot1`-`slot4`, `focus`, `launch`, `new`, or `workspace` |
+| `press:<key>` | Presses `slot1`-`slot4`, `focus`, `launch`, or `new` |
 | `turn:<n>` | Turns the Reasoning dial `n` ticks in one event, negative to go down |
 | `spin:<n>` | Sends `n` one-tick turns 30 ms apart, like a fast spin |
 | `dial-press` | Presses the Reasoning dial |

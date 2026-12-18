@@ -51,13 +51,6 @@
       "States": [{ "Image": "imgs/keys/new", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "New" }]
     },
     {
-      "Name": "Open Workspace",
-      "UUID": "com.patrick.agentctrl.workspace",
-      "Icon": "imgs/actions/workspace",
-      "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/keys/workspace", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "Folder" }]
-    },
-    {
       "Name": "Reasoning",
       "UUID": "com.patrick.agentctrl.reasoning",
       "Icon": "imgs/actions/reasoning",
@@ -77,7 +70,7 @@
   "Category": "agentctrl",
   "CategoryIcon": "imgs/category",
   "CodePath": "bin/plugin.js",
-  "Description": "T3 Code session keys, focus, workspace, and reasoning controls.",
+  "Description": "T3 Code session keys, focus, launch, new session, and reasoning controls.",
   "Icon": "imgs/plugin",
   "Name": "agentctrl",
   "Nodejs": { "Version": "24" },

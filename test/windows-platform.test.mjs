@@ -66,7 +66,7 @@ test("requests waiting on a window host that exits fail instead of hanging", asy
 });
 
 function platformAnswering(data, calls = []) {
-  return new NativeWindowsPlatform({}, {
+  return new NativeWindowsPlatform({
     request: async (operation, fields) => { calls.push([operation, fields]); return data; },
     warm: () => undefined,
     dispose: () => undefined,

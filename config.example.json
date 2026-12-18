@@ -1,9 +1,5 @@
 {
   "schemaVersion": 2,
-  "editor": {
-    "command": "code.cmd",
-    "arguments": ["--reuse-window"]
-  },
   "t3": {
     "timeoutMs": 10000
   }

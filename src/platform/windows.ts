@@ -1,7 +1,6 @@
 import { AgentctrlError } from "../core/errors.js";
 import type { ComposerReasoning } from "../core/reasoning.js";
 import type { SidebarCard } from "../core/sidebar.js";
-import type { CommandRunner } from "./process.js";
 
 export interface OpenThreadResult {
   readonly opened: boolean;
@@ -38,19 +37,15 @@ export interface WindowsPlatform {
    * for `expected`. Null without a T3 composer.
    */
   stepT3Reasoning(keys: string, count: number, expected: string): Promise<ComposerChange | null>;
-  openWorkspace(path: string, editorCommand: string, editorArguments: readonly string[]): void;
-  commandExists(command: string): Promise<boolean>;
   /** Starts the window helper and finds the composer before the first key press needs them. */
   warm(): void;
   dispose(): void;
 }
 
 export class NativeWindowsPlatform implements WindowsPlatform {
-  readonly #runner: CommandRunner;
   readonly #host: WindowRequester;
 
-  constructor(runner: CommandRunner, host: WindowRequester) {
-    this.#runner = runner;
+  constructor(host: WindowRequester) {
     this.#host = host;
   }
 
@@ -89,15 +84,6 @@ export class NativeWindowsPlatform implements WindowsPlatform {
 
   async stepT3Reasoning(keys: string, count: number, expected: string): Promise<ComposerChange | null> {
     return composerChange(await this.#host.request("step-reasoning", { keys, count, expected }));
-  }
-
-  openWorkspace(path: string, editorCommand: string, editorArguments: readonly string[]): void {
-    this.#runner.start(editorCommand, [...editorArguments, path]);
-  }
-
-  async commandExists(command: string): Promise<boolean> {
-    const result = await this.#runner.run("where.exe", [command], { timeoutMs: 2_000 });
-    return result.exitCode === 0 && result.stdout.trim().length > 0;
   }
 
   warm(): void {

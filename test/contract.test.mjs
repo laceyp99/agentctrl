@@ -7,7 +7,6 @@ import { normalizeSafeLabel } from "../dist/core/session.js";
 
 test("public command names remain Stream Deck safe", () => {
   assert.ok(PUBLIC_COMMANDS.includes("session-slot"));
-  assert.ok(PUBLIC_COMMANDS.includes("workspace"));
   assert.ok(PUBLIC_COMMANDS.includes("doctor"));
   for (const command of PUBLIC_COMMANDS) {
     assert.match(command, /^[a-z][a-z-]*$/);

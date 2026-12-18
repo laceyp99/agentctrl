@@ -1,8 +1,8 @@
 # agentctrl
 
 `agentctrl` is a local Windows bridge between a Stream Deck+ and **T3 Code Nightly**. It shows your
-active T3 threads on four keys, opens the one you press, opens its folder in VS Code, and turns the
-reasoning dial for whatever model the open thread uses (Codex, Claude, Pi, or any other T3 provider).
+active T3 threads on four keys, opens the one you press, and turns the reasoning dial for whatever
+model the open thread uses (Codex, Claude, Pi, or any other T3 provider).
 
 ![agentctrl on a Stream Deck+: four thread keys with colored status bars, four action keys, and the reasoning gauge](docs/images/deck.svg)
 
@@ -21,7 +21,7 @@ Stream Deck plugin -> \\.\pipe\agentctrl -> controller -> T3 server (read) + T3 
 
 ## Requirements
 
-- Windows 11, VS Code with `code.cmd` on `PATH`.
+- Windows 11.
 - T3 Code Nightly installed per user (`%LOCALAPPDATA%\Programs\t3code\T3 Code (Nightly).exe`).
 - Node.js 22 or newer for the bridge.
 - Stream Deck 7.1 or newer for the Node 24 plugin runtime.
@@ -55,7 +55,6 @@ agentctrl open-session <t3-thread-id>
 agentctrl focus
 agentctrl launch
 agentctrl new
-agentctrl workspace open [--slot 1|--session <t3-thread-id>]
 agentctrl reasoning get|set <level>|up|down|press
 agentctrl doctor --json
 agentctrl authorize t3
@@ -66,7 +65,7 @@ Every command prints a structured success or failure envelope.
 
 ## Configuration and local data
 
-Defaults work without a config file. To change the editor or T3 timeout, copy
+Defaults work without a config file. To change the T3 timeout, copy
 [`config.example.json`](config.example.json) to `%LOCALAPPDATA%\agentctrl\config.json`. The same
 directory holds controller state, logs, and `secrets.json` (the T3 token).
 
@@ -80,7 +79,7 @@ npm.cmd run check
 npm.cmd run plugin:check
 ```
 
-The root suite covers the T3 client and adapter, ranking, state, workspace routing, the T3 window
+The root suite covers the T3 client and adapter, ranking, state, the T3 window
 helper client, and controller commands. The plugin check type-checks, bundles, and validates the
 Stream Deck manifest.
 

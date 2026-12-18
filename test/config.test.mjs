@@ -6,9 +6,8 @@ import test from "node:test";
 
 import { defaultConfig, loadConfig, resolveAgentctrlPaths, writeJsonAtomic } from "../dist/config.js";
 
-test("config defaults point at the T3 runtime and VS Code", () => {
+test("config defaults point at the T3 runtime", () => {
   const config = defaultConfig({ USERPROFILE: "C:\\Users\\Test" });
-  assert.equal(config.editor.command, "code.cmd");
   assert.equal(config.t3.runtimeFile, "C:\\Users\\Test\\.t3\\userdata\\server-runtime.json");
   assert.equal(config.t3.timeoutMs, 10_000);
 });
@@ -20,13 +19,14 @@ test("config loading merges only known validated fields", async () => {
     await writeJsonAtomic(paths.configFile, {
       schemaVersion: 2,
       unknown: "ignored",
-      t3: { timeoutMs: 5_000 },
-      editor: { arguments: [42] },
+      t3: { timeoutMs: 5_000, runtimeFile: 42 },
+      editor: { command: "code.cmd" },
     });
     const config = await loadConfig(paths, { USERPROFILE: "C:\\Users\\Test" });
     assert.equal(config.t3.timeoutMs, 5_000);
-    assert.deepEqual(config.editor.arguments, ["--reuse-window"]);
+    assert.equal(config.t3.runtimeFile, "C:\\Users\\Test\\.t3\\userdata\\server-runtime.json");
     assert.equal("unknown" in config, false);
+    assert.equal("editor" in config, false);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

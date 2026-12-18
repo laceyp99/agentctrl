@@ -90,16 +90,18 @@ const slots = [
   sessionKey({ project: "docs-site", title: "Fix broken links", state: "completed", unread: true, icons: DEMO.docs }),
   sessionKey({ project: "mobile", title: "Speed up the photo picker", state: "running", icons: DEMO.mobile }),
 ];
-const buttons = [staticKey("focus", "Focus"), staticKey("new", "New"), staticKey("workspace", "Folder"), staticKey("launch", "Launch")];
+const buttons = [staticKey("focus", "Focus"), staticKey("new", "New"), staticKey("launch", "Launch")];
+// A key with nothing assigned, as Stream Deck shows it.
+const UNASSIGNED = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><rect width="144" height="144" fill="#000"/></svg>`;
 
 const images = {};
 
-// The whole Stream Deck+: four session keys, four action keys, the touch strip, and the dials.
+// The whole Stream Deck+: four session keys, three action keys and a free key, the touch strip, and the dials.
 {
   const column = (i) => 60 + i * 200;
   let body = `<rect x="20" y="20" width="840" height="${720 - 40}" rx="28" fill="#1c1917" stroke="#292524" stroke-width="2"/>`;
   slots.forEach((face, i) => { body += key(face, column(i) + 28, 60); });
-  buttons.forEach((face, i) => { body += key(face, column(i) + 28, 240); });
+  [...buttons, UNASSIGNED].forEach((face, i) => { body += key(face, column(i) + 28, 240); });
   const segments = [dialStrip("Claude Opus 5.5", "High", CLAUDE_LEVELS)];
   body += `<g transform="translate(40 424)" clip-path="url(#strip)"><rect width="800" height="100" fill="#000"/>`;
   segments.forEach((strip, i) => { body += `<g transform="translate(${i * 200} 0)">${nested(strip)}</g>`; });
@@ -114,8 +116,7 @@ const images = {};
     [slots[0], "Session keys 1 to 4", "Open the thread"],
     [buttons[0], "Focus T3", "Bring T3 forward"],
     [buttons[1], "New Session", "Start a thread"],
-    [buttons[2], "Open Workspace", "Open in VS Code"],
-    [buttons[3], "Launch T3", "Start the app"],
+    [buttons[2], "Launch T3", "Start the app"],
   ];
   let body = "";
   const cell = (i) => ({ x: 30 + (i % 3) * 250, y: 30 + Math.floor(i / 3) * 240 });
@@ -123,7 +124,7 @@ const images = {};
     const { x, y } = cell(i);
     body += key(face, x + 53, y) + caption(x + 125, y + 176, title, note);
   });
-  const dial = cell(5);
+  const dial = cell(4);
   body += `<g transform="translate(${dial.x + 25} ${dial.y + 22})" clip-path="url(#segment)">${nested(dialStrip("Claude Opus 5.5", "High", CLAUDE_LEVELS))}</g>`;
   body += caption(dial.x + 125, dial.y + 176, "Reasoning dial", "Turn to step, push to reset");
   images["controls.svg"] = document(30 + 3 * 250 + 10, 30 + 2 * 240, body);

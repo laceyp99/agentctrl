@@ -4,7 +4,6 @@ import { AgentctrlError } from "./core/errors.js";
 import { isReasoningAction } from "./core/reasoning.js";
 import type { Session } from "./core/session.js";
 import { runWithTimeout } from "./core/timeout.js";
-import { resolveWorkspaceContext } from "./core/workspace.js";
 import { CommandDispatcher, type CommandRequest } from "./dispatcher.js";
 import type { Logger } from "./logging.js";
 import type { CommandRunner } from "./platform/process.js";
@@ -56,7 +55,6 @@ export class AgentController {
     this.dispatcher.register("launch", async () => this.#adapter.launch());
     this.dispatcher.register("new", async () => this.#adapter.newSession());
     this.dispatcher.register("reasoning", async (request) => this.#reasoning(request));
-    this.dispatcher.register("workspace", async (request) => this.#workspace(request));
     this.dispatcher.register("doctor", async () => this.#doctor());
     this.dispatcher.register("authorize", async (request) => this.#authorize(request));
   }
@@ -90,9 +88,7 @@ export class AgentController {
   }
 
   async #open(session: Session): Promise<ActionResult> {
-    const result = await this.#adapter.openSession(session);
-    await this.#stateStore.recordSelection(session.id);
-    return result;
+    return this.#adapter.openSession(session);
   }
 
   async #reasoning(request: CommandRequest) {
@@ -105,40 +101,15 @@ export class AgentController {
     return this.#adapter.reasoning(action, level || undefined);
   }
 
-  async #workspace(request: CommandRequest) {
-    const explicit = await this.#explicitTarget(request);
-    const resolution = explicit
-      ? resolveWorkspaceContext({ sessions: [explicit], lastSelectedSessionId: explicit.id })
-      : resolveWorkspaceContext({
-          sessions: (await this.#aggregator.refresh()).all,
-          lastSelectedSessionId: (await this.#stateStore.load()).lastSelectedSessionId,
-        });
-    if (!await this.#platform.commandExists(this.#config.editor.command)) {
-      throw new AgentctrlError("UNAVAILABLE", `Editor command '${this.#config.editor.command}' is unavailable.`);
-    }
-    this.#platform.openWorkspace(resolution.path, this.#config.editor.command, this.#config.editor.arguments);
-    await this.#stateStore.recordSelection(resolution.session.id);
-    return {
-      path: resolution.path,
-      kind: resolution.kind,
-      source: resolution.source,
-      sessionId: resolution.session.id,
-      editor: this.#config.editor.command,
-      verified: false,
-    };
-  }
-
   async #doctor() {
     const t3 = await runWithTimeout(
       (signal) => this.#adapter.doctor({ config: this.#config, paths: this.#paths, logger: this.#logger, signal }),
       this.#config.t3.timeoutMs,
       "T3",
     );
-    const editorAvailable = await this.#platform.commandExists(this.#config.editor.command);
     return {
       healthy: t3.available && t3.authenticated === true && t3.windowFound && t3.warnings.length === 0,
       t3,
-      host: { editorAvailable },
     };
   }
 
@@ -154,18 +125,6 @@ export class AgentController {
       childEnvironment: this.#environment,
     });
   }
-
-  async #explicitTarget(request: CommandRequest): Promise<Session | null> {
-    const slotValue = stringOption(request, "slot");
-    if (slotValue) return this.#aggregator.getSlot(requiredInteger(slotValue, "--slot requires 1 through 4."));
-    const id = stringOption(request, "session");
-    return id ? this.#aggregator.find(id) : null;
-  }
-}
-
-function stringOption(request: CommandRequest, name: string): string | null {
-  const value = request.options[name];
-  return typeof value === "string" ? value : null;
 }
 
 function requiredInteger(value: string | undefined, message: string): number {

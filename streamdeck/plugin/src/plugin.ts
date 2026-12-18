@@ -391,9 +391,6 @@ class FocusT3 extends CommandAction { readonly command = ["focus", "t3"]; }
 class LaunchT3 extends CommandAction { readonly command = ["launch", "t3"]; }
 @action({ UUID: "com.patrick.agentctrl.new-session" })
 class NewSession extends CommandAction { readonly command = ["new"]; }
-@action({ UUID: "com.patrick.agentctrl.workspace" })
-class OpenWorkspace extends CommandAction { readonly command = ["workspace", "open"]; }
-
 @action({ UUID: "com.patrick.agentctrl.reasoning" })
 class ReasoningDial extends SingletonAction {
   override onWillAppear(event: WillAppearEvent): void {
@@ -422,6 +419,5 @@ streamDeck.actions.registerAction(new SessionSlot4());
 streamDeck.actions.registerAction(new FocusT3());
 streamDeck.actions.registerAction(new LaunchT3());
 streamDeck.actions.registerAction(new NewSession());
-streamDeck.actions.registerAction(new OpenWorkspace());
 streamDeck.actions.registerAction(new ReasoningDial());
 streamDeck.connect();

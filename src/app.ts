@@ -20,7 +20,7 @@ export async function createApplication(environment: NodeJS.ProcessEnv) {
   const logger = new JsonLineLogger({ file: paths.logFile });
   const runner = new NodeCommandRunner();
   const hostScript = fileURLToPath(new URL("../scripts/windows/t3-ui-host.ps1", import.meta.url));
-  const platform = new NativeWindowsPlatform(runner, new UiHost(spawnPowerShellHost(hostScript, T3_PROCESS_NAME), { logger }));
+  const platform = new NativeWindowsPlatform(new UiHost(spawnPowerShellHost(hostScript, T3_PROCESS_NAME), { logger }));
   const localAppData = environment.LOCALAPPDATA || `${environment.USERPROFILE || homedir()}\\AppData\\Local`;
   const adapter = new T3Adapter({
     client: new T3Client(),

@@ -8,7 +8,6 @@ export const SESSION_STATES = [
 ] as const;
 
 export type SessionState = (typeof SESSION_STATES)[number];
-export type WorkspaceKind = "worktree" | "workspace";
 
 /** One top-level T3 thread, reduced to what the Stream Deck needs. */
 export interface Session {
@@ -38,13 +37,4 @@ export function normalizeSafeLabel(value: string | null | undefined, maxLength =
     .trim();
   if (normalized.length <= maxLength) return normalized;
   return `${normalized.slice(0, Math.max(0, maxLength - 1)).trimEnd()}…`;
-}
-
-export function sessionWorkspacePath(session: Session): {
-  readonly path: string;
-  readonly kind: WorkspaceKind;
-} | null {
-  if (session.worktreePath) return { path: session.worktreePath, kind: "worktree" };
-  if (session.workspaceRoot) return { path: session.workspaceRoot, kind: "workspace" };
-  return null;
 }

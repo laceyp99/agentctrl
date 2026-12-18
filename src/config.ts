@@ -16,7 +16,6 @@ export interface AgentctrlPaths {
 
 export interface AgentctrlConfig {
   readonly schemaVersion: 2;
-  readonly editor: { readonly command: string; readonly arguments: readonly string[] };
   readonly t3: { readonly runtimeFile: string; readonly timeoutMs: number };
 }
 
@@ -41,7 +40,6 @@ export function defaultConfig(environment: NodeJS.ProcessEnv = process.env): Age
   const profile = environment.USERPROFILE ?? homedir();
   return {
     schemaVersion: 2,
-    editor: { command: "code.cmd", arguments: ["--reuse-window"] },
     t3: {
       runtimeFile: join(profile, ".t3", "userdata", "server-runtime.json"),
       timeoutMs: 10_000,
@@ -66,18 +64,9 @@ function parseConfig(value: unknown, fallback: AgentctrlConfig): AgentctrlConfig
       schemaVersion: value.schemaVersion,
     });
   }
-  const editor = isRecord(value.editor) ? value.editor : {};
   const t3 = isRecord(value.t3) ? value.t3 : {};
   return {
     schemaVersion: 2,
-    editor: {
-      command: typeof editor.command === "string" && editor.command.trim()
-        ? editor.command
-        : fallback.editor.command,
-      arguments: Array.isArray(editor.arguments) && editor.arguments.every((item) => typeof item === "string")
-        ? editor.arguments
-        : fallback.editor.arguments,
-    },
     t3: {
       runtimeFile: typeof t3.runtimeFile === "string" && t3.runtimeFile.trim()
         ? resolve(t3.runtimeFile)

@@ -26,7 +26,6 @@ const LAYOUT = [
   { name: "launch", action: "launch-t3", controller: "Keypad", column: 0, row: 1 },
   { name: "focus", action: "focus-t3", controller: "Keypad", column: 1, row: 1 },
   { name: "new", action: "new-session", controller: "Keypad", column: 2, row: 1 },
-  { name: "workspace", action: "workspace", controller: "Keypad", column: 3, row: 1 },
   { name: "dial", action: "reasoning", controller: "Encoder", column: 0, row: 0 },
 ];
 const KEY_NAMES = LAYOUT.filter((item) => item.controller === "Keypad").map((item) => item.name);

@@ -35,8 +35,6 @@ async function withController(sessions, cards, run) {
   const config = defaultConfig();
   const platform = {
     readT3Sidebar: async () => cards,
-    commandExists: async () => true,
-    openWorkspace: (path) => calls.push(["workspace", path]),
   };
   const aggregator = new SessionAggregator({ adapter, platform, stateStore, config, paths, logger: nullLogger });
   const controller = new AgentController({
@@ -84,18 +82,15 @@ test("a slot is unread only while T3's card says Completed", async () => {
 });
 
 test("without a T3 window the slots rank this PC's threads by what needs attention", async () => {
-  const waiting = session({ id: "waiting", state: "waiting", workspaceRoot: "C:\\waiting" });
-  const running = session({ id: "running", state: "running", workspaceRoot: "C:\\running" });
-  await withController([running, waiting], null, async ({ dispatch, calls, stateStore }) => {
+  const waiting = session({ id: "waiting", state: "waiting" });
+  const running = session({ id: "running", state: "running" });
+  await withController([running, waiting], null, async ({ dispatch, calls }) => {
     const listed = await dispatch("sessions");
     assert.deepEqual(listed.slots.map((slot) => slot.session.id), ["waiting", "running"]);
     assert.equal(listed.activeSessionId, null);
 
     await dispatch("session-slot", "2", "open");
-    assert.equal((await stateStore.load()).lastSelectedSessionId, "running");
-
-    await dispatch("workspace", "open");
-    assert.deepEqual(calls, [["open", "running"], ["workspace", "C:\\running"]]);
+    assert.deepEqual(calls, [["open", "running"]]);
   });
 });
 

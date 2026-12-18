@@ -7,12 +7,11 @@ import type { Logger } from "./logging.js";
 export interface ControllerState {
   readonly schemaVersion: 1;
   readonly slotIds: readonly string[];
-  readonly lastSelectedSessionId: string | null;
   readonly updatedAt: string;
 }
 
 export function defaultControllerState(now = new Date()): ControllerState {
-  return { schemaVersion: 1, slotIds: [], lastSelectedSessionId: null, updatedAt: now.toISOString() };
+  return { schemaVersion: 1, slotIds: [], updatedAt: now.toISOString() };
 }
 
 export class StateStore {
@@ -45,7 +44,7 @@ export class StateStore {
   }
 
   async update(
-    mutation: (current: ControllerState) => Pick<ControllerState, "slotIds" | "lastSelectedSessionId">,
+    mutation: (current: ControllerState) => Pick<ControllerState, "slotIds">,
   ): Promise<ControllerState> {
     let result = defaultControllerState();
     this.#writeQueue = this.#writeQueue.then(async () => {
@@ -53,7 +52,6 @@ export class StateStore {
       result = {
         schemaVersion: 1,
         slotIds: uniqueStrings(next.slotIds).slice(0, 4),
-        lastSelectedSessionId: next.lastSelectedSessionId,
         updatedAt: new Date().toISOString(),
       };
       await writeJsonAtomic(this.#paths.stateFile, result);
@@ -62,16 +60,12 @@ export class StateStore {
     return result;
   }
 
-  recordSelection(sessionId: string): Promise<ControllerState> {
-    return this.update((state) => ({ ...state, lastSelectedSessionId: sessionId }));
-  }
-
   updateSlots(slotIds: readonly string[]): Promise<ControllerState> {
     return this.update((state) => ({ ...state, slotIds }));
   }
 }
 
-/** Accepts older state files; fields from the multi-harness version are ignored. */
+/** Accepts older state files; fields this version no longer uses are ignored. */
 function parseControllerState(value: unknown): ControllerState {
   if (!value || typeof value !== "object") {
     throw new AgentctrlError("CONFIGURATION", "Controller state must be a JSON object.");
@@ -86,7 +80,6 @@ function parseControllerState(value: unknown): ControllerState {
   return {
     schemaVersion: 1,
     slotIds: uniqueStrings(state.slotIds).slice(0, 4),
-    lastSelectedSessionId: typeof state.lastSelectedSessionId === "string" ? state.lastSelectedSessionId : null,
     updatedAt: typeof state.updatedAt === "string" ? state.updatedAt : new Date(0).toISOString(),
   };
 }

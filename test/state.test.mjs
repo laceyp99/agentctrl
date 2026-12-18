@@ -18,13 +18,11 @@ async function withStore(run) {
   }
 }
 
-test("slot assignments and the last pressed session persist", async () => {
+test("slot assignments persist without duplicates", async () => {
   await withStore(async (store, paths) => {
     await store.updateSlots(["a", "b", "a", "c", "d", "e"]);
-    await store.recordSelection("b");
     const reloaded = await new StateStore(paths, nullLogger).load();
     assert.deepEqual(reloaded.slotIds, ["a", "b", "c", "d"]);
-    assert.equal(reloaded.lastSelectedSessionId, "b");
   });
 });
 
@@ -41,6 +39,7 @@ test("state written by the multi-harness version still loads", async () => {
     const state = await store.load();
     assert.deepEqual(state.slotIds, ["t3:x"]);
     assert.equal("focusedHarness" in state, false);
+    assert.equal("lastSelectedSessionId" in state, false);
   });
 });
 
@@ -49,6 +48,5 @@ test("corrupt state degrades to safe defaults", async () => {
     await writeFile(paths.stateFile, "{not json", "utf8");
     const state = await store.load();
     assert.deepEqual(state.slotIds, []);
-    assert.equal(state.lastSelectedSessionId, null);
   });
 });
