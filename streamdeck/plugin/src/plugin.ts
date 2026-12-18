@@ -255,10 +255,10 @@ abstract class SessionSlotAction extends SingletonAction {
       await event.action.showAlert();
       return;
     }
+    // The "●" moving to this key is the success signal; a checkmark would cover the key's text.
     await poller.markActive(session.id);
     try {
       await requestBridge(["open-session", session.id]);
-      await event.action.showOk();
     } catch {
       await event.action.showAlert();
     } finally {
