@@ -33,6 +33,11 @@ export interface WindowsPlatform {
   /** The first thread cards of T3's sidebar, top to bottom, or null without a T3 window. */
   readT3Sidebar(count: number): Promise<readonly SidebarCard[] | null>;
   setT3Reasoning(target: ReasoningTarget): Promise<ComposerChange | null>;
+  /**
+   * Presses `keys` (SendKeys syntax) `count` times in T3 and reads the level back, waiting briefly
+   * for `expected`. Null without a T3 composer.
+   */
+  stepT3Reasoning(keys: string, count: number, expected: string): Promise<ComposerChange | null>;
   openWorkspace(path: string, editorCommand: string, editorArguments: readonly string[]): void;
   commandExists(command: string): Promise<boolean>;
   /** Starts the window helper and finds the composer before the first key press needs them. */
@@ -79,13 +84,11 @@ export class NativeWindowsPlatform implements WindowsPlatform {
   }
 
   async setT3Reasoning(target: ReasoningTarget): Promise<ComposerChange | null> {
-    const value = await this.#host.request("set-reasoning", target);
-    if (value === null) return null;
-    const change = value as Partial<ComposerChange>;
-    if (!isComposerReasoning(change.before) || !(change.after === null || isComposerReasoning(change.after))) {
-      throw unexpectedComposer();
-    }
-    return { before: change.before, after: change.after };
+    return composerChange(await this.#host.request("set-reasoning", target));
+  }
+
+  async stepT3Reasoning(keys: string, count: number, expected: string): Promise<ComposerChange | null> {
+    return composerChange(await this.#host.request("step-reasoning", { keys, count, expected }));
   }
 
   openWorkspace(path: string, editorCommand: string, editorArguments: readonly string[]): void {
@@ -128,6 +131,15 @@ function isSidebarCard(value: unknown): value is SidebarCard {
     && typeof item.active === "boolean"
     && (item.projectIcon === null || typeof item.projectIcon === "string")
     && (item.providerIcon === null || typeof item.providerIcon === "string");
+}
+
+function composerChange(value: unknown): ComposerChange | null {
+  if (value === null) return null;
+  const change = value as Partial<ComposerChange>;
+  if (!isComposerReasoning(change.before) || !(change.after === null || isComposerReasoning(change.after))) {
+    throw unexpectedComposer();
+  }
+  return { before: change.before, after: change.after };
 }
 
 function isComposerReasoning(value: unknown): value is ComposerReasoning {

@@ -12,7 +12,8 @@ Stream Deck plugin -> \\.\pipe\agentctl -> controller -> T3 server (read) + T3 w
 
 - **Reading** comes from T3's local orchestration API (`/api/orchestration/shell`).
 - **Acting** goes through the T3 window: a key press clicks the thread's sidebar row, and the dial
-  changes the composer's model picker. agentctl never writes to T3's API.
+  changes the composer's reasoning level with T3's step keys or its model picker.
+  agentctl never writes to T3's API.
 
 ## Requirements
 

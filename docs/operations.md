@@ -57,19 +57,37 @@ The marks are:
   the dialog first.
 - Open Workspace opens the last pressed session's worktree or project folder in VS Code, otherwise
   the top-ranked session's.
-- The Reasoning dial steps through the open thread's model levels and shows each new level at once;
-  T3 catches up about half a second later. Pressing it resets to the model's default. The first turn
-  on a model after Stream Deck starts waits for T3, because T3 only lists a model's levels while its
-  picker is open.
+- The Reasoning dial steps through the open thread's model levels and shows each new level at once.
+  With step keys bound (below), T3 follows in about 0.1 seconds without opening its model picker;
+  otherwise the picker flashes open and T3 follows about half a second later. Pressing the dial resets
+  to the model's default.
 - The dial's touch strip shows the model, the level, and an arc gauge whose needle points at the
   level's place among the model's levels. The gauge is green for light levels (Low, Medium),
-  orange for High, red for Extra High and Max, and purple for Ultra. A level still waiting for T3
-  is dimmed. Until the dial has learned a model's levels, the needle uses T3's usual Low to Max
-  span, with Ultra at the top; after the first turn on that model it uses the model's own levels.
+  orange for High, red for Extra High and Max, and purple for Ultra and Ultrathink. A level still
+  waiting for T3 is dimmed. For a model T3's caches do not list, until the dial has learned its
+  levels, the needle uses T3's usual Low to Max span, with Ultra at the top.
 
 The Focus, Launch, New, and Folder (Open Workspace) keys are black with one accent color each, to
 match the session keys. Stream Deck reads the plugin's images and the dial layout when the
 app starts, so restart the Stream Deck app after updating the plugin to see changed artwork.
+
+### Reasoning without the picker
+
+T3 can step the reasoning level with two commands that have no keys by default. Bind them in T3's
+`~/.t3/userdata/keybindings.json` (T3's Settings also has **Open keybindings.json**) and the dial
+uses them instead of opening the model picker:
+
+```json
+{ "key": "f13", "command": "composer.increaseEffort", "when": "!terminalFocus" },
+{ "key": "f14", "command": "composer.decreaseEffort", "when": "!terminalFocus" }
+```
+
+F13 and F14 are not on most keyboards, so they do not collide with typing. Any key T3 accepts works
+up to F16, with `mod`, `ctrl`, `shift`, or `alt`. agentctl reads the file again within ten seconds of
+a change.
+
+Keys only reach the window in front, so a dial turn brings T3 to the front. If T3 ignores the keys,
+for example while its terminal has focus, that turn falls back to the picker.
 
 See [controller behavior](behavior.md) for the rules.
 

@@ -73,16 +73,20 @@ orchestration:operate` explicitly. Revoked tokens return `401` with `session_rev
 - A new-thread draft also shows a `Run context: <backend>, <workspace>` button with ExpandCollapse,
   shaped like the model picker; agentctl skips names with a `Label: ` prefix.
 - T3 has `composer.increaseEffort` and `composer.decreaseEffort` keybinding commands with no default
-  keys. Using them would mean editing the user's `keybindings.json` and taking keyboard focus on every
-  dial turn, so agentctl uses the picker instead.
+  keys. They step the level without opening the picker, which agentctl prefers when the user's
+  `keybindings.json` binds both. Keys only reach the foreground window, so each step brings T3 to the
+  front. T3's key names accept `f1` through `f24`; SendKeys stops at `F16`.
+- `~/.t3/caches/<provider>.json` holds each model's `capabilities.optionDescriptors`; the one labeled
+  `Reasoning` lists the levels in picker order, with `isDefault` on the default. The `name` matches
+  the model name on the picker button.
 - The picker refuses to expand while its previous menu is still closing (`InvalidOperationException`
   for a few hundred milliseconds); the window helper retries.
 
 ### Provider reasoning options (for reference)
 
 Stored in each thread's `modelSelection.options`: Codex `reasoningEffort`, Claude `effort`, Pi
-`thinking`, OpenCode `variant`. agentctl reads levels from the picker instead, so it does not
-depend on these names.
+`thinking`, OpenCode `variant`. agentctl matches levels by their labels, so it does not depend on
+these names.
 
 ## Known limit
 

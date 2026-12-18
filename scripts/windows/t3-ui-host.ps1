@@ -533,6 +533,25 @@ function Invoke-SetReasoning($Request) {
     return [ordered]@{ before = $before; after = $after }
 }
 
+# Steps the level with T3's composer.increaseEffort or composer.decreaseEffort key, which changes it
+# without opening the picker. Keys only reach the foreground window, so T3 comes to the front first.
+# 'after' stays at the old level when T3 ignored the key; the caller then falls back to the picker.
+function Invoke-StepReasoning($Request) {
+    $picker = Get-Picker
+    if ($null -eq $picker) { return $null }
+    $before = Get-ComposerState $picker.Current.Name
+    if (-not (Set-T3Foreground)) { return [ordered]@{ before = $before; after = $before } }
+    for ($step = 0; $step -lt [int]$Request.count; $step++) {
+        [System.Windows.Forms.SendKeys]::SendWait([string]$Request.keys)
+    }
+    for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        $after = Invoke-ReadReasoning
+        if ($null -ne $after -and $after.level -eq [string]$Request.expected) { break }
+        Start-Sleep -Milliseconds 10
+    }
+    return [ordered]@{ before = $before; after = $after }
+}
+
 [Console]::Out.WriteLine('{"ready":true}')
 while ($true) {
     $line = [Console]::In.ReadLine()
@@ -549,6 +568,7 @@ while ($true) {
             'read-reasoning' { Invoke-ReadReasoning }
             'sidebar' { Invoke-Sidebar $request }
             'set-reasoning' { Invoke-SetReasoning $request }
+            'step-reasoning' { Invoke-StepReasoning $request }
             default { throw "Unknown request '$($request.op)'." }
         }
         $response = [ordered]@{ id = $id; ok = $true; data = $data }

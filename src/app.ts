@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 import { T3Client } from "./adapters/t3-client.js";
+import { T3FileReader } from "./adapters/t3-local.js";
 import { T3Adapter } from "./adapters/t3.js";
 import { loadConfig, resolveAgentctlPaths } from "./config.js";
 import { AgentController } from "./controller.js";
@@ -26,6 +27,7 @@ export async function createApplication(environment: NodeJS.ProcessEnv) {
     platform,
     runner,
     executable: t3ExecutablePath(localAppData),
+    files: new T3FileReader(config.t3.runtimeFile),
   });
   const stateStore = new StateStore(paths, logger);
   const aggregator = new SessionAggregator({ adapter, platform, stateStore, config, paths, logger });

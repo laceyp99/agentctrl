@@ -92,21 +92,25 @@ eight seconds stops the helper, and the next request starts a fresh one.
 
 ## Reasoning dial
 
-The dial acts on the thread the T3 window is showing, through the composer's model picker:
+The dial acts on the thread the T3 window is showing, through the composer:
 
-- The picker button is named `<model>, <level>`, for example `Claude Opus 5.5, Medium` or
-  `GPT-6.3-Astra, Medium · Standard`. Reading it does not open anything, so the dial rereads it every
-  second and follows changes made in T3 itself.
-- Turning the dial draws the new level on the dial at once. The bridge then opens the picker, selects
-  that level in its **Reasoning** group, closes it, and reads the button again to confirm, which
-  takes T3 about half a second. Turns made meanwhile only move the target; only the latest one is
-  applied, so a fast spin becomes one change.
-- The levels come from the model itself, so Claude's `Max` or a model with only three levels work
-  without configuration. T3 lists them only while the picker is open, so the first turn on a model
-  after the plugin starts waits for T3 to confirm it; the plugin remembers each model's levels after
-  that.
-- Pressing the dial selects the entry T3 marks as the model's **Default**.
-- When agentctl changes reasoning and the picker shows **Fast** selected, it switches to
-  **Standard**. agentctl never turns Fast on.
+- The composer's model picker button is named `<model>, <level>`, for example
+  `Claude Opus 5.5, Medium` or `GPT-6.3-Astra, Medium · Standard`. Reading it does not open
+  anything, so the dial rereads it every second and follows changes made in T3 itself.
+- Each model's levels come from T3's provider caches (`~/.t3/caches/*.json`), the same list the
+  picker shows, so Claude's `Max` or a model with only three levels work without configuration.
+  A model missing from the caches, such as one on a remote backend, learns its levels from the
+  picker on its first turn.
+- Turning the dial draws the new level on the dial at once. Turns made meanwhile only move the
+  target; only the latest one is applied, so a fast spin becomes one change.
+- **With step keys bound** (see [Operations](operations.md#reasoning-without-the-picker)), the bridge
+  brings T3 to the front and presses the increase or decrease key once per level, which changes the
+  level without opening any menu, in about 0.1 seconds.
+- **Otherwise**, or when T3 ignores the keys (for example while its terminal has focus), the bridge
+  opens the picker, selects the level in its **Reasoning** group, closes it, and reads the button
+  again to confirm, which takes T3 about half a second.
+- Pressing the dial selects the model's default level.
+- When the picker changes reasoning and shows **Fast** selected, it switches to **Standard**. The
+  step keys leave Fast as it is. agentctl never turns Fast on.
 - If no composer is visible, or the model has no reasoning levels, the dial shows `Unknown` or `N/A`
   and an alert.

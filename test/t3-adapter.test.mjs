@@ -118,3 +118,51 @@ test("T3 reasoning is rejected when no composer or no levels are visible", async
   assert.equal(noLevels.outcome, "rejected");
   assert.equal(noLevels.display, "N/A");
 });
+
+function steppingAdapter({ ignoreKeys = false } = {}) {
+  const calls = [];
+  let level = "Low";
+  const files = {
+    modelLevels: async (model) => model === "Claude Opus 5.5" ? { levels: ["Low", "Medium", "High", "Max"], defaultLevel: "Medium" } : null,
+    effortKeys: async () => ({ up: "{F13}", down: "{F14}" }),
+  };
+  const t3 = new T3Adapter({
+    client: {},
+    runner: {},
+    executable: "",
+    files,
+    platform: {
+      readT3Reasoning: async () => composer(level, { levels: null, defaultLevel: null }),
+      stepT3Reasoning: async (keys, count, expected) => {
+        calls.push(["step", keys, count, expected]);
+        const before = composer(level, { levels: null });
+        if (!ignoreKeys) level = expected;
+        return { before, after: composer(level, { levels: null }) };
+      },
+      setT3Reasoning: async (target) => {
+        calls.push(["picker", target]);
+        const before = composer(level, { levels: null });
+        level = target.level;
+        return { before, after: composer(level, { levels: null }) };
+      },
+    },
+  });
+  return { t3, calls };
+}
+
+test("T3 reasoning steps with the bound effort keys and knows levels from T3's caches", async () => {
+  const { t3, calls } = steppingAdapter();
+  const read = await t3.reasoning("get");
+  assert.deepEqual(read.levels, ["Low", "Medium", "High", "Max"]);
+  assert.equal((await t3.reasoning("set", "Max")).effective, "Max");
+  assert.equal((await t3.reasoning("press")).effective, "Medium");
+  assert.equal((await t3.reasoning("up")).effective, "High");
+  assert.equal((await t3.reasoning("set", "High")).outcome, "unchanged");
+  assert.deepEqual(calls, [["step", "{F13}", 3, "Max"], ["step", "{F14}", 2, "Medium"], ["step", "{F13}", 1, "High"]]);
+});
+
+test("T3 reasoning finishes a step T3 ignored with the picker, at the level it was stepping to", async () => {
+  const { t3, calls } = steppingAdapter({ ignoreKeys: true });
+  assert.equal((await t3.reasoning("up")).effective, "Medium");
+  assert.deepEqual(calls, [["step", "{F13}", 1, "Medium"], ["picker", { level: "Medium" }]]);
+});

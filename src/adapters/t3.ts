@@ -1,10 +1,11 @@
 import { access } from "node:fs/promises";
 
 import { AgentctlError, toAgentctlError } from "../core/errors.js";
-import { reasoningResult, type ReasoningAction, type ReasoningResult } from "../core/reasoning.js";
+import { reasoningResult, type ComposerReasoning, type ReasoningAction, type ReasoningResult } from "../core/reasoning.js";
 import type { Session, SessionState } from "../core/session.js";
 import type { CommandRunner } from "../platform/process.js";
-import type { ReasoningTarget, WindowsPlatform } from "../platform/windows.js";
+import type { ComposerChange, ReasoningTarget, WindowsPlatform } from "../platform/windows.js";
+import type { T3LocalFiles } from "./t3-local.js";
 import {
   T3_ORCHESTRATION_PROTOCOL,
   type T3Client,
@@ -37,17 +38,21 @@ export class T3Adapter {
   readonly #platform: WindowsPlatform;
   readonly #runner: CommandRunner;
   readonly #executable: string;
+  readonly #files: T3LocalFiles | null;
 
   constructor(options: {
     readonly client: T3Client;
     readonly platform: WindowsPlatform;
     readonly runner: CommandRunner;
     readonly executable: string;
+    /** T3's own files: model levels and key bindings. Without them reasoning uses the picker. */
+    readonly files?: T3LocalFiles;
   }) {
     this.#client = options.client;
     this.#platform = options.platform;
     this.#runner = options.runner;
     this.#executable = options.executable;
+    this.#files = options.files ?? null;
   }
 
   /** Top-level threads that T3's sidebar shows: not settled, snoozed, archived, or deleted. */
@@ -109,14 +114,47 @@ export class T3Adapter {
     );
   }
 
-  /** Reads or changes the level in the composer of the thread T3 is showing. `set` needs a level. */
+  /**
+   * Reads or changes the level in the composer of the thread T3 is showing. `set` needs a level.
+   * Changes step with the keys bound to T3's increase and decrease effort commands, which leave the
+   * model picker closed, and fall back to the picker when no keys are bound or T3 ignores them.
+   */
   async reasoning(action: ReasoningAction, level?: string): Promise<ReasoningResult> {
     if (action === "get") {
-      const current = await this.#platform.readT3Reasoning();
+      const current = await this.#withLevels(await this.#platform.readT3Reasoning());
       return reasoningResult(action, current, current);
     }
-    const change = await this.#platform.setT3Reasoning(reasoningTarget(action, level));
-    return reasoningResult(action, change?.before ?? null, change ? change.after : null);
+    const target = reasoningTarget(action, level);
+    const stepped = await this.#step(target);
+    if (stepped.change) return reasoningResult(action, stepped.change.before, stepped.change.after);
+    const change = await this.#platform.setT3Reasoning(stepped.fallback);
+    return reasoningResult(action, await this.#withLevels(change?.before ?? null), change ? await this.#withLevels(change.after) : null);
+  }
+
+  async #step(target: ReasoningTarget): Promise<{ readonly change?: ComposerChange; readonly fallback: ReasoningTarget }> {
+    const keys = await this.#files?.effortKeys();
+    if (!keys) return { fallback: target };
+    const before = await this.#withLevels(await this.#platform.readT3Reasoning());
+    const levels = before?.levels;
+    const from = levels && before.level ? levels.indexOf(before.level) : -1;
+    if (!before || !levels || from < 0) return { fallback: target };
+    const to = "level" in target ? levels.indexOf(target.level)
+      : "delta" in target ? Math.min(levels.length - 1, Math.max(0, from + target.delta))
+      : before.defaultLevel ? levels.indexOf(before.defaultLevel) : -1;
+    if (to < 0) return { fallback: target };
+    if (to === from) return { change: { before, after: before }, fallback: target };
+    const wanted = levels[to]!;
+    const change = await this.#platform.stepT3Reasoning(to > from ? keys.up : keys.down, Math.abs(to - from), wanted);
+    if (change?.after?.level === wanted) return { change: { before, after: await this.#withLevels(change.after) }, fallback: target };
+    // T3 ignored some or all of the keys, so the picker finishes the change at the level already chosen.
+    return { fallback: { level: wanted } };
+  }
+
+  /** Adds the model's levels from T3's provider caches when the window helper has not seen them. */
+  async #withLevels(composer: ComposerReasoning | null): Promise<ComposerReasoning | null> {
+    if (!composer || composer.levels || !this.#files) return composer;
+    const known = await this.#files.modelLevels(composer.model);
+    return known ? { ...composer, levels: known.levels, defaultLevel: known.defaultLevel } : composer;
   }
 
   async doctor(context: T3Context): Promise<T3DoctorResult> {
