@@ -260,12 +260,24 @@ function Get-Picker {
         $script:picker = $null
     }
     if ($null -eq (Get-T3Window)) { return $null }
-    # The composer sits below the sidebar, so the last match is the composer's picker.
+    # Only a button inside the composer counts: T3's issue panel has an "Issue state, <state>" menu
+    # button of the same shape.
     $script:picker = @($script:window.FindAll($Scope::Descendants, $ButtonCondition) | Where-Object {
         $_.Current.Name -match $PickerName -and
-        (@($_.GetSupportedPatterns() | ForEach-Object { $_.Id }) -contains $ExpandPattern.Id)
+        (@($_.GetSupportedPatterns() | ForEach-Object { $_.Id }) -contains $ExpandPattern.Id) -and
+        (Test-InComposer $_)
     }) | Select-Object -Last 1
     return $script:picker
+}
+
+# The composer's outer group carries "group/composer-surface"; the picker sits about eight levels in.
+function Test-InComposer($Element) {
+    $parent = $RawWalker.GetParent($Element)
+    for ($depth = 0; $depth -lt 12 -and $null -ne $parent; $depth++) {
+        if ($parent.Current.ClassName.Contains('group/composer-surface')) { return $true }
+        $parent = $RawWalker.GetParent($parent)
+    }
+    return $false
 }
 
 function Get-PickerName {

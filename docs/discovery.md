@@ -72,6 +72,9 @@ orchestration:operate` explicitly. Revoked tokens return `401` with `session_rev
   apply when the terminal does not have focus.
 - A new-thread draft also shows a `Run context: <backend>, <workspace>` button with ExpandCollapse,
   shaped like the model picker; agentctrl skips names with a `Label: ` prefix.
+- A thread linked to an issue shows the issue in a panel with an `Issue state, <state>` menu
+  button (for example `Issue state, Backlog`), also shaped like the model picker. agentctrl only
+  takes a picker inside the composer, whose outer `Group` has `group/composer-surface` in its class.
 - T3 has `composer.increaseEffort` and `composer.decreaseEffort` keybinding commands with no default
   keys. They step the level without opening the picker, which agentctrl prefers when the user's
   `keybindings.json` binds both. Keys only reach the foreground window, so each step brings T3 to the
