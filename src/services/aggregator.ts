@@ -13,8 +13,9 @@ const SLOT_CACHE_MAX_AGE_MS = 5_000;
 
 export interface SlotEntry {
   readonly session: Session;
-  /** The key image cropped from the thread's sidebar card, base64 PNG. */
-  readonly image: string | null;
+  /** Icons cut out of the thread's sidebar card; see SidebarCard. */
+  readonly projectIcon: string | null;
+  readonly providerIcon: string | null;
 }
 
 export interface AggregatedSessions {
@@ -86,8 +87,12 @@ export class SessionAggregator {
     ]);
     const ranked = rankSessions(sessions, { previousSlotIds: previousState.slotIds });
     const slots: SlotEntry[] = cards
-      ? cards.map((card) => ({ session: sessionFromCard(card, ranked), image: card.image }))
-      : ranked.slice(0, SESSION_SLOT_COUNT).map((session) => ({ session, image: null }));
+      ? cards.map((card) => ({
+        session: sessionFromCard(card, ranked),
+        projectIcon: card.projectIcon,
+        providerIcon: card.providerIcon,
+      }))
+      : ranked.slice(0, SESSION_SLOT_COUNT).map((session) => ({ session, projectIcon: null, providerIcon: null }));
     const remote = slots.map((entry) => entry.session).filter((session) => !ranked.some((known) => known.id === session.id));
     const activeIndex = cards?.findIndex((card) => card.active) ?? -1;
     const slotIds = slots.map((entry) => entry.session.id);

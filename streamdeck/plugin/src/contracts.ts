@@ -16,8 +16,9 @@ export interface SessionsResult {
   readonly slots: readonly {
     readonly slot: number;
     readonly session: SessionRecord;
-    /** With `--images`: the card's project and provider icons as a base64 PNG key image. */
-    readonly image?: string | null;
+    /** With `--images`: the card's icons as transparent base64 PNGs, 52 and 34 pixels square. */
+    readonly projectIcon?: string | null;
+    readonly providerIcon?: string | null;
   }[];
 }
 

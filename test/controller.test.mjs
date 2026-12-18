@@ -13,7 +13,7 @@ import { StateStore } from "../dist/state.js";
 import { session } from "./fixtures.mjs";
 
 function card(overrides = {}) {
-  return { title: "Session one", project: "repo", environment: "PC", status: null, pinned: false, active: false, image: null, ...overrides };
+  return { title: "Session one", project: "repo", environment: "PC", status: null, pinned: false, active: false, projectIcon: null, providerIcon: null, ...overrides };
 }
 
 async function withController(sessions, cards, run) {
@@ -54,7 +54,7 @@ test("slots follow T3's sidebar, including threads on a remote backend", async (
   const waiting = session({ id: "waiting", state: "waiting", title: "Waiting thread" });
   const running = session({ id: "running", state: "running", title: "Running thread" });
   const cards = [
-    card({ title: "Running thread", active: true, image: "UE5H" }),
+    card({ title: "Running thread", active: true, projectIcon: "UE5H" }),
     card({ title: "Remote thread", project: "owner/other", environment: "dev-vm", status: "Awaiting Input" }),
     card({ title: "Waiting thread" }),
   ];
@@ -62,12 +62,12 @@ test("slots follow T3's sidebar, including threads on a remote backend", async (
     const listed = await dispatch("sessions");
     assert.deepEqual(listed.slots.map((slot) => slot.session.title), ["Running thread", "Remote thread", "Waiting thread"]);
     assert.equal(listed.activeSessionId, "running", "the card T3 marks as open is the active one");
-    assert.equal(listed.slots[0].image, undefined, "images only come with --images");
+    assert.equal(listed.slots[0].projectIcon, undefined, "icons only come with --images");
     const remote = listed.slots[1].session;
     assert.equal(remote.environment, "dev-vm");
     assert.equal(remote.state, "waiting", "the card's status stands in for the thread's state");
 
-    assert.equal((await dispatch("sessions", "--images")).slots[0].image, "UE5H");
+    assert.equal((await dispatch("sessions", "--images")).slots[0].projectIcon, "UE5H");
     await dispatch("open-session", remote.id);
     assert.deepEqual(calls, [["open", remote.id]]);
   });

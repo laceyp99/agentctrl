@@ -43,7 +43,7 @@ Steps run in order, each waiting for the plugin to finish:
 
 press, turn and dial-press act on your real T3 window, exactly like the hardware.
 --verbose also shows the plugin's background polls and its own output.
---save-images=<folder> writes each key image the plugin sends, as <key>.png.
+--save-images=<folder> writes each image the plugin sends, as <key>.svg or <key>.png.
 Exits with 1 if the plugin alerts, shows Offline, crashes, or a step times out.`;
 
 const startedAt = performance.now();
@@ -167,10 +167,22 @@ function handleMessage(message, names, onRegister) {
     }
     case "setImage": {
       const image = message.payload?.image ?? "";
-      const png = image.startsWith("data:image/png;base64,") ? Buffer.from(image.slice(22), "base64") : null;
-      log(`${name} image ${png ? `${(png.length / 1024).toFixed(1)} KB PNG` : "default"}`);
-      if (png && imageFolder) {
-        void mkdir(imageFolder, { recursive: true }).then(() => writeFile(join(imageFolder, `${name}.png`), png));
+      const [header = "", data = ""] = image.split(",", 2);
+      const bytes = header.endsWith(";base64") ? Buffer.from(data, "base64") : null;
+      const extension = header.includes("svg") ? "svg" : "png";
+      if (bytes && extension === "svg") {
+        // Session keys draw their text into the image; show it like a title.
+        const lines = [...bytes.toString("utf8").matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => unescapeXml(match[1]));
+        const title = lines.join("\n");
+        if (lines.length > 0 && title.includes("Offline")) fail(`${name} shows Offline (the plugin could not reach the bridge)`);
+        const icons = (bytes.toString("utf8").match(/<image /g) ?? []).length;
+        if (shown && lines.length > 0 && shown.title !== title) log(`${name} image "${lines.join(" / ")}" with ${icons} icon${icons === 1 ? "" : "s"}`);
+        if (shown && lines.length > 0) shown.title = title;
+      } else {
+        log(`${name} image ${bytes ? `${(bytes.length / 1024).toFixed(1)} KB ${extension.toUpperCase()}` : "default"}`);
+      }
+      if (bytes && imageFolder) {
+        void mkdir(imageFolder, { recursive: true }).then(() => writeFile(join(imageFolder, `${name}.${extension}`), bytes));
       }
       break;
     }
@@ -184,6 +196,10 @@ function handleMessage(message, names, onRegister) {
     default:
       if (process.argv.includes("--verbose")) log(`plugin sent ${message.event}`);
   }
+}
+
+function unescapeXml(value) {
+  return value.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
 }
 
 /** Images show as "image"; items sent as objects show their value and other settings. */

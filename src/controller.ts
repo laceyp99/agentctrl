@@ -61,7 +61,7 @@ export class AgentController {
     this.dispatcher.register("authorize", async (request) => this.#authorize(request));
   }
 
-  /** `--images` adds each key's image; the Stream Deck plugin asks for them. */
+  /** `--images` adds each card's icons; the Stream Deck plugin asks for them. */
   async #sessions(request: CommandRequest) {
     const result = await this.#aggregator.refresh();
     const images = request.options.images === true;
@@ -70,7 +70,7 @@ export class AgentController {
       slots: result.slots.map((entry, index) => ({
         slot: index + 1,
         session: entry.session,
-        ...(images ? { image: entry.image } : {}),
+        ...(images ? { projectIcon: entry.projectIcon, providerIcon: entry.providerIcon } : {}),
       })),
       all: result.all,
       refreshedAt: result.refreshedAt,

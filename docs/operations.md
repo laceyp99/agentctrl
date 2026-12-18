@@ -22,11 +22,11 @@ The plugin no longer has Focus Pi or Focus Claude actions. If they are still pla
 Stream Deck shows them as missing; delete those keys.
 
 Session keys follow the first four thread cards in T3's sidebar and refresh every three seconds.
-Each key shows the card's project icon (top left) and provider icon (top right). The first line of
-text is the project name, with `●` in front when T3 is showing that thread; the second line is a
-state mark and the thread's title. Keep the slot keys' title alignment at **Bottom** so the text
-sits under the icons. Each line is cut to the width a key shows at the default 12 pt size; a larger
-title font in Stream Deck cuts off both ends again. The marks are:
+Each key is drawn by the plugin on black: the card's project icon (top left) and provider icon (top
+right), then two lines of text raised off the bottom edge. The first line is the project name, with
+`●` in front when T3 is showing that thread, whose key also gets T3's accent bar on its left edge;
+the second line is a state mark and the thread's title. Long lines are cut to fit the key. Stream
+Deck's own title settings do not apply to these keys. The marks are:
 
 | Mark | Meaning |
 |---|---|
@@ -54,11 +54,13 @@ title font in Stream Deck cuts off both ends again. The marks are:
   on a model after Stream Deck starts waits for T3, because T3 only lists a model's levels while its
   picker is open.
 - The dial's touch strip shows the model, the level, and an arc gauge whose needle points at the
-  level's place among the model's levels. A level still waiting for T3 is dimmed. Until the dial
+  level's place among the model's levels. The gauge is green for light levels (Low, Medium),
+  orange for High, and red for the heaviest (Extra High, XHigh, Max). A level still waiting for T3
+  is dimmed. Until the dial
   has learned a model's levels, the gauge shows only its empty track.
 
-The Focus, Launch, New, and Folder (Open Workspace) keys use T3's sidebar card color with one accent
-each, to match the session keys. Stream Deck reads the plugin's images and the dial layout when the
+The Focus, Launch, New, and Folder (Open Workspace) keys are black with one accent color each, to
+match the session keys. Stream Deck reads the plugin's images and the dial layout when the
 app starts, so restart the Stream Deck app after updating the plugin to see changed artwork.
 
 See [controller behavior](behavior.md) for the rules.

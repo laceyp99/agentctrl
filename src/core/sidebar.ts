@@ -11,8 +11,10 @@ export interface SidebarCard {
   readonly pinned: boolean;
   /** T3 is showing this thread. */
   readonly active: boolean;
-  /** A 144x144 PNG, base64, with the card's project and provider icons. */
-  readonly image: string | null;
+  /** The card's project icon, cut out of the card as a 52-pixel transparent PNG, base64. */
+  readonly projectIcon: string | null;
+  /** The card's provider icon, as a 34-pixel transparent PNG, base64. */
+  readonly providerIcon: string | null;
 }
 
 interface CardState {

@@ -87,7 +87,7 @@ test("composer reads and changes are checked before the controller sees them", a
 });
 
 test("sidebar cards are checked, and no window means no cards", async () => {
-  const card = { title: "Audit", project: "repo", environment: "dev-vm", status: "Working", pinned: false, active: true, image: null };
+  const card = { title: "Audit", project: "repo", environment: "dev-vm", status: "Working", pinned: false, active: true, projectIcon: null, providerIcon: null };
   const calls = [];
   assert.deepEqual(await platformAnswering({ cards: [card] }, calls).readT3Sidebar(4), [card]);
   assert.deepEqual(calls, [["sidebar", { count: 4, images: true }]]);

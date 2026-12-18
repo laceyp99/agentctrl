@@ -22,8 +22,7 @@ const REASONING_POLL_MS = 1_000;
 
 interface KeyTarget {
   setTitle(title: string): Promise<void>;
-  /** No image restores the manifest's default. */
-  setImage(image?: string): Promise<void>;
+  setImage(image: string): Promise<void>;
 }
 
 interface FeedbackTarget {
@@ -31,12 +30,19 @@ interface FeedbackTarget {
   setFeedback(payload: FeedbackPayload): Promise<void>;
 }
 
+interface CardIcons {
+  readonly project: string | null;
+  readonly provider: string | null;
+}
+
+/** Draws the four session keys. Each key is one image with its text, so its layout is exact. */
 class SessionPoller {
   readonly #subscribers = new Map<number, Map<string, KeyTarget>>();
   readonly #sessions = new Map<number, SessionRecord>();
-  readonly #images = new Map<number, string>();
+  readonly #icons = new Map<number, CardIcons>();
   /** The image each key last got, so polls only send images that changed. */
-  readonly #drawnImages = new Map<string, string | undefined>();
+  readonly #drawnImages = new Map<string, string>();
+  #offline = false;
   #activeId: string | null = null;
   #activeHeldUntil = 0;
   #timer: NodeJS.Timeout | null = null;
@@ -46,6 +52,8 @@ class SessionPoller {
     const targets = this.#subscribers.get(slot) ?? new Map<string, KeyTarget>();
     targets.set(id, target);
     this.#subscribers.set(slot, targets);
+    // The key's text is part of its image; Stream Deck's own title would be drawn over it.
+    void target.setTitle("");
     if (!this.#timer) this.#timer = setInterval(() => void this.refresh(), SESSION_POLL_MS);
     void this.refresh();
   }
@@ -80,34 +88,36 @@ class SessionPoller {
   async #update(): Promise<void> {
     try {
       const result = await requestBridge<SessionsResult>(["sessions", "--json", "--images"]);
+      this.#offline = false;
       this.#sessions.clear();
-      this.#images.clear();
+      this.#icons.clear();
       for (const entry of result.slots) {
         this.#sessions.set(entry.slot, entry.session);
-        if (entry.image) this.#images.set(entry.slot, `data:image/png;base64,${entry.image}`);
+        this.#icons.set(entry.slot, { project: entry.projectIcon ?? null, provider: entry.providerIcon ?? null });
       }
       if (Date.now() >= this.#activeHeldUntil) this.#activeId = result.activeSessionId;
-      await this.#draw();
     } catch {
+      this.#offline = true;
       this.#sessions.clear();
-      this.#images.clear();
-      await Promise.all([...this.#subscribers.values()].flatMap((targets) =>
-        [...targets].map(([id, target]) => Promise.all([target.setTitle("agentctl\nOffline"), this.#drawImage(id, target, undefined)])),
-      ));
+      this.#icons.clear();
     }
+    await this.#draw();
   }
 
   async #draw(): Promise<void> {
     for (const [slot, targets] of this.#subscribers) {
       const session = this.#sessions.get(slot);
-      const title = session ? slotTitle(session, session.id === this.#activeId) : `${slot}\nEmpty`;
-      const image = this.#images.get(slot);
-      await Promise.all([...targets].map(([id, target]) => Promise.all([target.setTitle(title), this.#drawImage(id, target, image)])));
+      const active = session !== undefined && session.id === this.#activeId;
+      const lines = this.#offline ? ["agentctl", "Offline"] as const
+        : session ? slotLines(session, active)
+        : [`Slot ${slot}`, "Empty"] as const;
+      const image = slotKeyImage(lines, this.#icons.get(slot) ?? null, active);
+      await Promise.all([...targets].map(([id, target]) => this.#drawImage(id, target, image)));
     }
   }
 
-  async #drawImage(id: string, target: KeyTarget, image: string | undefined): Promise<void> {
-    if (this.#drawnImages.has(id) && this.#drawnImages.get(id) === image) return;
+  async #drawImage(id: string, target: KeyTarget, image: string): Promise<void> {
+    if (this.#drawnImages.get(id) === image) return;
     this.#drawnImages.set(id, image);
     await target.setImage(image);
   }
@@ -232,7 +242,7 @@ class ReasoningController {
     const index = levels ? levels.indexOf(level) : -1;
     const position = levels && index >= 0 ? index / Math.max(1, levels.length - 1) : null;
     const payload = {
-      gauge: gaugeImage(position, pending),
+      gauge: gaugeImage(position, levelColor(level), pending),
       model: this.#confirmed?.model ?? "Reasoning",
       value: { value: level === "Extra High" ? "XHigh" : level, opacity: pending ? (0.5 as const) : (1 as const) },
     };
@@ -240,27 +250,34 @@ class ReasoningController {
   }
 }
 
-const GAUGE_COLOR = "#c4a7ff";
+const GAUGE_TRACK = "#44403c";
+
+/** Green for light levels, orange for High, red for the heaviest (Extra High, XHigh, Max). */
+function levelColor(level: string): string {
+  if (/extra|xhigh|max/i.test(level)) return "#f87171";
+  if (/high/i.test(level)) return "#fb923c";
+  return "#4ade80";
+}
 
 /**
  * The dial's arc gauge, 80 x 80: a 240-degree track from lower left over the top to lower right,
- * filled up to the level's place among the model's levels, with a needle pointing at it. With
- * the levels still unknown it shows the empty track.
+ * filled up to the level's place among the model's levels, with a needle pointing at it, both in
+ * the level's color. With the levels still unknown it shows the empty track.
  */
-function gaugeImage(position: number | null, pending: boolean): string {
+function gaugeImage(position: number | null, color: string, pending: boolean): string {
   const center = { x: 40, y: 46 };
   const point = (degrees: number, radius: number) => {
     const radians = (degrees * Math.PI) / 180;
     return `${(center.x + radius * Math.cos(radians)).toFixed(2)} ${(center.y - radius * Math.sin(radians)).toFixed(2)}`;
   };
-  const stroke = (width: number) => `fill="none" stroke="${GAUGE_COLOR}" stroke-width="${width}" stroke-linecap="round"`;
-  let svg = `<path d="M${point(210, 30)} A30 30 0 1 1 ${point(-30, 30)}" ${stroke(7)} opacity=".35"/>`;
+  const stroke = (paint: string, width: number) => `fill="none" stroke="${paint}" stroke-width="${width}" stroke-linecap="round"`;
+  let svg = `<path d="M${point(210, 30)} A30 30 0 1 1 ${point(-30, 30)}" ${stroke(GAUGE_TRACK, 7)}/>`;
   if (position !== null) {
     const angle = 210 - 240 * position;
     const fill = position > 0
-      ? `<path d="M${point(210, 30)} A30 30 0 ${240 * position > 180 ? 1 : 0} 1 ${point(angle, 30)}" ${stroke(7)}/>`
+      ? `<path d="M${point(210, 30)} A30 30 0 ${240 * position > 180 ? 1 : 0} 1 ${point(angle, 30)}" ${stroke(color, 7)}/>`
       : "";
-    svg += `<g opacity="${pending ? 0.5 : 1}">${fill}<path d="M${point(angle, 0)} L${point(angle, 18)}" ${stroke(6)}/><circle cx="${center.x}" cy="${center.y}" r="6" fill="${GAUGE_COLOR}"/></g>`;
+    svg += `<g opacity="${pending ? 0.5 : 1}">${fill}<path d="M${point(angle, 0)} L${point(angle, 18)}" ${stroke(color, 6)}/><circle cx="${center.x}" cy="${center.y}" r="6" fill="${color}"/></g>`;
   }
   const document = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80">${svg}</svg>`;
   return `data:image/svg+xml;base64,${Buffer.from(document).toString("base64")}`;
@@ -372,21 +389,48 @@ class ReasoningDial extends SingletonAction {
   }
 }
 
-/**
- * Line one: project, with "●" when T3 is showing this thread. Line two: state mark and thread
- * title, which tells apart threads of one project. The key image above holds the card's project
- * and provider icons, so the title sits at the bottom of the key.
- */
-function slotTitle(session: SessionRecord, active: boolean): string {
+/** Line one: project, with "●" when T3 is showing this thread. Line two: state mark and title. */
+function slotLines(session: SessionRecord, active: boolean): readonly [string, string] {
   // "owner/repo" projects keep the repository name; the icon already says which project it is.
   const project = session.project.slice(session.project.lastIndexOf("/") + 1);
-  return `${fitLine(active ? `● ${project}` : project)}\n${fitLine(`${session.pinned ? "◆" : stateGlyph(session.state)} ${session.title}`)}`;
+  return [
+    fitLine(active ? `● ${project}` : project),
+    fitLine(`${session.pinned ? "◆" : stateGlyph(session.state)} ${session.title}`),
+  ];
 }
 
-// Stream Deck centers each title line and cuts off both ends of a line wider than the key, so
-// lines are fitted by width, not by character count. At the default 12 pt size a key shows about
-// 5.1 em of text (an em is the font size); 4.7 leaves a margin. Lines are cut without an ellipsis,
-// which costs as much width as two letters.
+// T3's accent on the open thread's card, drawn on the open thread's key too.
+const ACTIVE_ACCENT = "#c99b65";
+// The card glyph shown until a key has the card's own project icon.
+const CARD_GLYPH = `<rect x="6" y="12" width="68" height="56" rx="10" fill="none" stroke="#a8a29e" stroke-width="6"/><path d="M20 32h28M20 48h40" stroke="#a8a29e" stroke-width="6" stroke-linecap="round"/>`;
+
+/**
+ * A session key, 144 x 144 on black: the card's project icon top left (52 px) and provider icon
+ * top right (34 px), the window helper's sizes, with the two text lines below them. The text sits
+ * well above the bottom edge so it stays readable when the deck is seen from an angle.
+ */
+function slotKeyImage(lines: readonly [string, string], icons: CardIcons | null, active: boolean): string {
+  const parts = ['<rect width="144" height="144" fill="#000"/>'];
+  if (active) parts.push(`<rect x="0" y="8" width="6" height="128" rx="3" fill="${ACTIVE_ACCENT}"/>`);
+  parts.push(icons?.project
+    ? `<image x="12" y="10" width="52" height="52" xlink:href="data:image/png;base64,${icons.project}"/>`
+    : `<g transform="translate(12 10) scale(.65)">${CARD_GLYPH}</g>`);
+  if (icons?.provider) parts.push(`<image x="98" y="14" width="34" height="34" xlink:href="data:image/png;base64,${icons.provider}"/>`);
+  const text = (y: number, color: string, value: string) =>
+    `<text x="72" y="${y}" text-anchor="middle" font-family="Arial, sans-serif" font-weight="bold" font-size="${KEY_FONT_PX}" fill="${color}">${escapeXml(value)}</text>`;
+  parts.push(text(93, "#d6d3d1", lines[0]), text(121, "#ffffff", lines[1]));
+  const document = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144">${parts.join("")}</svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(document).toString("base64")}`;
+}
+
+function escapeXml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+// Lines are fitted by width, not character count, and cut without an ellipsis, which costs as
+// much width as two letters. The keys use bold 24 px Arial with 8 px margins: 128 px is 5.3 em,
+// and bold runs about 10% wider than the regular widths below, so 4.7 em leaves a margin.
+const KEY_FONT_PX = 24;
 const LINE_WIDTH_EM = 4.7;
 // Arial advance widths in thousandths of an em for printable ASCII, space through "~".
 const ASCII_WIDTHS = [

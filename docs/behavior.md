@@ -19,8 +19,8 @@ status word on the card, which sets its state mark:
 | Completed, Done | Completed |
 | none | Idle |
 
-Each key's image is cropped from its card: the project icon at the top left, the provider icon at
-the top right. The open thread's card has a lighter background, and so does its key.
+Each key shows its card's project icon at the top left and provider icon at the top right, cut out
+of the card so they sit on the key's black background.
 
 While a dialog is open, such as the project picker T3's `Ctrl+N` shows, T3 hides the rest of its
 window from UI Automation. The keys then keep the last cards they read, and a session key press
@@ -84,9 +84,10 @@ both once and remembers the window, the composer's picker, and sidebar rows. Rea
 milliseconds, reading the sidebar cards a few dozen, and actions are limited by how fast T3 redraws.
 
 UI Automation does not expose the icons on a card, so the helper renders T3's window into an image
-(this works while other windows cover T3, not while it is minimized) and crops each icon from its
-place on the card. It keeps each key image for 15 seconds, so most sidebar reads skip the capture.
-A card scrolled out of the list or hidden under the sidebar's footer gets no image. A request that gets no answer within
+(this works while other windows cover T3, not while it is minimized), crops each icon from its
+place on the card, and makes the card's background transparent. It keeps each card's icons for 15
+seconds, so most sidebar reads skip the capture. A card scrolled out of the list or hidden under the
+sidebar's footer gets no icons. A request that gets no answer within
 eight seconds stops the helper, and the next request starts a fresh one.
 
 ## Reasoning dial

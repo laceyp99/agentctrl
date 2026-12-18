@@ -126,7 +126,8 @@ function isSidebarCard(value: unknown): value is SidebarCard {
     && (item.status === null || typeof item.status === "string")
     && typeof item.pinned === "boolean"
     && typeof item.active === "boolean"
-    && (item.image === null || typeof item.image === "string");
+    && (item.projectIcon === null || typeof item.projectIcon === "string")
+    && (item.providerIcon === null || typeof item.providerIcon === "string");
 }
 
 function isComposerReasoning(value: unknown): value is ComposerReasoning {

@@ -16,7 +16,7 @@ param(
 # Sidebar cards are Buttons whose class starts with "group/sidebar-row". Their Text children are,
 # in order, the project, the thread title, and the backend the thread runs on ("dev-vm" for a
 # remote backend). The open thread's card carries "bg-sidebar-row-active". Card icons are drawn
-# images that UI Automation does not expose, so key images are cropped from a window capture.
+# images that UI Automation does not expose, so they are cropped from a window capture.
 
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -40,6 +40,57 @@ public static class AgentctlUi {
 '@
 # Physical pixels everywhere, so UI Automation rectangles line up with window captures.
 [void][AgentctlUi]::SetProcessDPIAware()
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+public static class AgentctlIcons {
+    // Crops a square from the window capture, scales it, and makes the card's background
+    // transparent, so the icon sits cleanly on any key color. Returns a base64 PNG.
+    public static string Crop(Bitmap shot, Rectangle source, int size) {
+        Color card = shot.GetPixel(source.X, source.Y);
+        using (Bitmap icon = new Bitmap(size, size, PixelFormat.Format32bppArgb)) {
+            using (Graphics graphics = Graphics.FromImage(icon))
+            using (ImageAttributes edges = new ImageAttributes()) {
+                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                edges.SetWrapMode(WrapMode.TileFlipXY);
+                graphics.DrawImage(shot, new Rectangle(0, 0, size, size), source.X, source.Y, source.Width, source.Height, GraphicsUnit.Pixel, edges);
+            }
+            for (int y = 0; y < size; y++) {
+                for (int x = 0; x < size; x++) {
+                    icon.SetPixel(x, y, Unblend(icon.GetPixel(x, y), card));
+                }
+            }
+            using (MemoryStream stream = new MemoryStream()) {
+                icon.Save(stream, ImageFormat.Png);
+                return Convert.ToBase64String(stream.ToArray());
+            }
+        }
+    }
+
+    // The least opaque color that, drawn over the card, gives the captured pixel. A small floor
+    // drops the card's faint grain texture.
+    static Color Unblend(Color pixel, Color card) {
+        double alpha = Math.Max(Channel(pixel.R, card.R), Math.Max(Channel(pixel.G, card.G), Channel(pixel.B, card.B)));
+        alpha = Math.Min(1, Math.Max(0, (alpha - 0.06) / 0.94));
+        if (alpha <= 0) return Color.Transparent;
+        return Color.FromArgb((int)Math.Round(alpha * 255), Solve(pixel.R, card.R, alpha), Solve(pixel.G, card.G, alpha), Solve(pixel.B, card.B, alpha));
+    }
+
+    static double Channel(int value, int background) {
+        if (value > background) return (value - background) / (255.0 - background);
+        if (value < background) return (background - value) / (double)background;
+        return 0;
+    }
+
+    static int Solve(int value, int background, double alpha) {
+        return (int)Math.Max(0, Math.Min(255, Math.Round((value - background * (1 - alpha)) / alpha)));
+    }
+}
+'@
 
 $Automation = [System.Windows.Automation.AutomationElement]
 $Scope = [System.Windows.Automation.TreeScope]
@@ -49,6 +100,7 @@ $SelectionItemPattern = [System.Windows.Automation.SelectionItemPattern]::Patter
 $InvokePattern = [System.Windows.Automation.InvokePattern]::Pattern
 $Collapsed = [System.Windows.Automation.ExpandCollapseState]::Collapsed
 # New-thread drafts also show "Run context: <backend>, <workspace>", the same shape; a model name
+# never starts with a "Label: " prefix.
 $PickerName = '^(?![^,]*: ).+, [A-Z][A-Za-z]*( [A-Z][A-Za-z]*)?(\s+[^A-Za-z0-9\s]\s+(Standard|Fast))?$'
 
 function New-Condition($Property, $Value) {
@@ -267,8 +319,9 @@ function Find-CardRows {
 
 # T3 draws the project icon left of the project name and the provider icon at the right end of
 # the backend line. Both are about 18 CSS pixels wide and centered 22 CSS pixels in from the card's
-# edges, so a 22-pixel square around each center holds the icon and a little of the card.
-function New-KeyImage($Shot, $Card, $Visible) {
+# edges, so a 22-pixel square around each center holds the icon and a little of the card. The
+# plugin places them at 52 and 34 pixels on a 144-pixel key, so they are scaled to those sizes here.
+function New-CardIcons($Shot, $Card, $Visible) {
     $scale = $Shot.scale
     $box = [int][Math]::Round(22 * $scale)
     $project = $Card.texts[0].BoundingRectangle
@@ -281,27 +334,14 @@ function New-KeyImage($Shot, $Card, $Visible) {
     foreach ($source in @($projectSource, $providerSource)) {
         if ($source.X -lt 0 -or $source.Right -gt $Shot.bitmap.Width -or $source.Y -lt $top -or $source.Bottom -gt $bottom) { return $null }
     }
-    $key = New-Object System.Drawing.Bitmap 144, 144
-    $graphics = [System.Drawing.Graphics]::FromImage($key)
-    $stream = New-Object System.IO.MemoryStream
-    try {
-        $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-        $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-        # The card's own background, so the icons' soft edges blend in.
-        $graphics.Clear($Shot.bitmap.GetPixel($projectSource.X, $projectSource.Y))
-        $graphics.DrawImage($Shot.bitmap, (New-Object System.Drawing.Rectangle 8, 6, 60, 60), $projectSource, [System.Drawing.GraphicsUnit]::Pixel)
-        $graphics.DrawImage($Shot.bitmap, (New-Object System.Drawing.Rectangle 96, 10, 40, 40), $providerSource, [System.Drawing.GraphicsUnit]::Pixel)
-        $key.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
-        return [Convert]::ToBase64String($stream.ToArray())
-    } finally {
-        $stream.Dispose()
-        $graphics.Dispose()
-        $key.Dispose()
+    return @{
+        project = [AgentctlIcons]::Crop($Shot.bitmap, $projectSource, 52)
+        provider = [AgentctlIcons]::Crop($Shot.bitmap, $providerSource, 34)
     }
 }
 
-# The open card has a lighter background, so it gets its own image.
-function Get-CardKey($Card) { return "$($Card.name)|$($Card.texts[2].Name)|$($Card.active)" }
+# Icons are cut out of the card, so hover and the open card's lighter background do not matter.
+function Get-CardKey($Card) { return "$($Card.name)|$($Card.texts[2].Name)" }
 
 # Any dialog, such as the project picker Ctrl+N opens, hides the rest of the window from UI
 # Automation until it closes.
@@ -353,7 +393,7 @@ function Invoke-Sidebar($Request) {
             try {
                 $visible = $script:sidebar.Current.BoundingRectangle
                 foreach ($card in $stale) {
-                    $script:cardImages[(Get-CardKey $card)] = @{ at = $now; data = New-KeyImage $shot $card $visible }
+                    $script:cardImages[(Get-CardKey $card)] = @{ at = $now; data = New-CardIcons $shot $card $visible }
                 }
             } finally { $shot.bitmap.Dispose() }
         }
@@ -369,7 +409,7 @@ function Invoke-Sidebar($Request) {
         $status = if ($middle -gt 0 -and $card.name.StartsWith("$title, ") -and $card.name.EndsWith(", $project")) {
             $card.name.Substring($title.Length + 2, $middle)
         } else { $null }
-        $image = $script:cardImages[(Get-CardKey $card)]
+        $icons = if ($Request.images) { $script:cardImages[(Get-CardKey $card)].data } else { $null }
         [ordered]@{
             title = $title
             project = $project
@@ -377,7 +417,8 @@ function Invoke-Sidebar($Request) {
             status = $status
             pinned = $card.pinned
             active = $card.active
-            image = if ($null -ne $image -and $Request.images) { $image.data } else { $null }
+            projectIcon = if ($null -ne $icons) { $icons.project } else { $null }
+            providerIcon = if ($null -ne $icons) { $icons.provider } else { $null }
         }
     }
     $sidebar = [ordered]@{ cards = @($result) }
