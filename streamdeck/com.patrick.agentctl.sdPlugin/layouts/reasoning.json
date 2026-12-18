@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
+  "id": "com.patrick.agentctl.reasoning-gauge",
+  "items": [
+    { "key": "gauge", "type": "pixmap", "rect": [8, 10, 80, 80] },
+    {
+      "key": "model",
+      "type": "text",
+      "rect": [96, 24, 100, 20],
+      "font": { "size": 13, "weight": 400 },
+      "color": "#a8a29e",
+      "alignment": "left",
+      "text-overflow": "ellipsis"
+    },
+    {
+      "key": "value",
+      "type": "text",
+      "rect": [96, 46, 100, 36],
+      "font": { "size": 28, "weight": 700 },
+      "color": "#ffffff",
+      "alignment": "left",
+      "text-overflow": "ellipsis"
+    }
+  ]
+}

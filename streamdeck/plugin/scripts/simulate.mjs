@@ -160,7 +160,7 @@ function handleMessage(message, names, onRegister) {
       break;
     }
     case "setFeedback": {
-      const feedback = Object.entries(message.payload ?? {}).map(([key, value]) => `${key}=${value}`).join(" ");
+      const feedback = Object.entries(message.payload ?? {}).map(([key, value]) => `${key}=${describeFeedback(key, value, name)}`).join(" ");
       if (shown && shown.feedback !== feedback) log(`${name} feedback ${feedback}`);
       if (shown) shown.feedback = feedback;
       break;
@@ -184,6 +184,22 @@ function handleMessage(message, names, onRegister) {
     default:
       if (process.argv.includes("--verbose")) log(`plugin sent ${message.event}`);
   }
+}
+
+/** Images show as "image"; items sent as objects show their value and other settings. */
+function describeFeedback(key, value, name) {
+  const item = value !== null && typeof value === "object" ? value : { value };
+  const text = String(item.value ?? "");
+  if (text.startsWith("data:image/")) {
+    const [header, data] = text.split(",", 2);
+    if (imageFolder && header.endsWith(";base64")) {
+      const extension = header.includes("svg") ? "svg" : "png";
+      void mkdir(imageFolder, { recursive: true }).then(() => writeFile(join(imageFolder, `${name}-${key}.${extension}`), Buffer.from(data, "base64")));
+    }
+    return "image";
+  }
+  const settings = Object.entries(item).filter(([setting]) => setting !== "value").map(([setting, detail]) => `${setting} ${detail}`);
+  return settings.length > 0 ? `${text} (${settings.join(", ")})` : text;
 }
 
 async function settle(step, requestsBefore) {

@@ -4,73 +4,73 @@
     {
       "Name": "Session Slot 1",
       "UUID": "com.patrick.agentctl.session-slot-1",
-      "Icon": "imgs/action",
+      "Icon": "imgs/actions/session",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/action", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "1\nSession" }]
+      "States": [{ "Image": "imgs/keys/session", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "1\nSession" }]
     },
     {
       "Name": "Session Slot 2",
       "UUID": "com.patrick.agentctl.session-slot-2",
-      "Icon": "imgs/action",
+      "Icon": "imgs/actions/session",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/action", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "2\nSession" }]
+      "States": [{ "Image": "imgs/keys/session", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "2\nSession" }]
     },
     {
       "Name": "Session Slot 3",
       "UUID": "com.patrick.agentctl.session-slot-3",
-      "Icon": "imgs/action",
+      "Icon": "imgs/actions/session",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/action", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "3\nSession" }]
+      "States": [{ "Image": "imgs/keys/session", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "3\nSession" }]
     },
     {
       "Name": "Session Slot 4",
       "UUID": "com.patrick.agentctl.session-slot-4",
-      "Icon": "imgs/action",
+      "Icon": "imgs/actions/session",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/action", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "4\nSession" }]
+      "States": [{ "Image": "imgs/keys/session", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "4\nSession" }]
     },
     {
       "Name": "Focus T3",
       "UUID": "com.patrick.agentctl.focus-t3",
-      "Icon": "imgs/action",
+      "Icon": "imgs/actions/focus",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/action", "ShowTitle": true, "Title": "Focus\nT3" }]
+      "States": [{ "Image": "imgs/keys/focus", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "Focus" }]
     },
     {
       "Name": "Launch T3",
       "UUID": "com.patrick.agentctl.launch-t3",
-      "Icon": "imgs/action",
+      "Icon": "imgs/actions/launch",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/action", "ShowTitle": true, "Title": "Launch\nT3" }]
+      "States": [{ "Image": "imgs/keys/launch", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "Launch" }]
     },
     {
       "Name": "New Session",
       "UUID": "com.patrick.agentctl.new-session",
-      "Icon": "imgs/action",
+      "Icon": "imgs/actions/new",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/action", "ShowTitle": true, "Title": "New\nSession" }]
+      "States": [{ "Image": "imgs/keys/new", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "New" }]
     },
     {
       "Name": "Open Workspace",
       "UUID": "com.patrick.agentctl.workspace",
-      "Icon": "imgs/action",
+      "Icon": "imgs/actions/workspace",
       "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/action", "ShowTitle": true, "Title": "Open\nWorkspace" }]
+      "States": [{ "Image": "imgs/keys/workspace", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "Folder" }]
     },
     {
       "Name": "Reasoning",
       "UUID": "com.patrick.agentctl.reasoning",
-      "Icon": "imgs/action",
+      "Icon": "imgs/actions/reasoning",
       "Controllers": ["Encoder"],
       "Encoder": {
-        "layout": "$A1",
+        "layout": "layouts/reasoning.json",
         "Icon": "imgs/encoder",
         "TriggerDescription": {
           "Rotate": "Step through the current model's reasoning levels",
           "Push": "Reset to the model's default level"
         }
       },
-      "States": [{ "Image": "imgs/action", "ShowTitle": true, "Title": "Reasoning" }]
+      "States": [{ "Image": "imgs/encoder", "ShowTitle": false }]
     }
   ],
   "Author": "Patrick",

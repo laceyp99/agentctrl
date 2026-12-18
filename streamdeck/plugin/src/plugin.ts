@@ -169,7 +169,7 @@ class ReasoningController {
 
   async #dialTo(level: string, target: FeedbackTarget): Promise<void> {
     this.#target = level;
-    await this.#draw(level);
+    await this.#draw(level, true);
     if (this.#applying) return;
     this.#applying = true;
     try {
@@ -226,12 +226,44 @@ class ReasoningController {
     await target.showAlert();
   }
 
-  async #draw(level: string): Promise<void> {
-    const value = level === "Extra High" ? "XHigh" : level;
-    await Promise.all([...this.#subscribers.values()].map((target) => (
-      target.setFeedback({ title: "Reasoning", value })
-    )));
+  /** `pending` dims a level the user dialed to until T3 confirms it. */
+  async #draw(level: string, pending = false): Promise<void> {
+    const levels = this.#confirmed?.levels ?? null;
+    const index = levels ? levels.indexOf(level) : -1;
+    const position = levels && index >= 0 ? index / Math.max(1, levels.length - 1) : null;
+    const payload = {
+      gauge: gaugeImage(position, pending),
+      model: this.#confirmed?.model ?? "Reasoning",
+      value: { value: level === "Extra High" ? "XHigh" : level, opacity: pending ? (0.5 as const) : (1 as const) },
+    };
+    await Promise.all([...this.#subscribers.values()].map((target) => target.setFeedback(payload)));
   }
+}
+
+const GAUGE_COLOR = "#c4a7ff";
+
+/**
+ * The dial's arc gauge, 80 x 80: a 240-degree track from lower left over the top to lower right,
+ * filled up to the level's place among the model's levels, with a needle pointing at it. With
+ * the levels still unknown it shows the empty track.
+ */
+function gaugeImage(position: number | null, pending: boolean): string {
+  const center = { x: 40, y: 46 };
+  const point = (degrees: number, radius: number) => {
+    const radians = (degrees * Math.PI) / 180;
+    return `${(center.x + radius * Math.cos(radians)).toFixed(2)} ${(center.y - radius * Math.sin(radians)).toFixed(2)}`;
+  };
+  const stroke = (width: number) => `fill="none" stroke="${GAUGE_COLOR}" stroke-width="${width}" stroke-linecap="round"`;
+  let svg = `<path d="M${point(210, 30)} A30 30 0 1 1 ${point(-30, 30)}" ${stroke(7)} opacity=".35"/>`;
+  if (position !== null) {
+    const angle = 210 - 240 * position;
+    const fill = position > 0
+      ? `<path d="M${point(210, 30)} A30 30 0 ${240 * position > 180 ? 1 : 0} 1 ${point(angle, 30)}" ${stroke(7)}/>`
+      : "";
+    svg += `<g opacity="${pending ? 0.5 : 1}">${fill}<path d="M${point(angle, 0)} L${point(angle, 18)}" ${stroke(6)}/><circle cx="${center.x}" cy="${center.y}" r="6" fill="${GAUGE_COLOR}"/></g>`;
+  }
+  const document = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80">${svg}</svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(document).toString("base64")}`;
 }
 
 /**

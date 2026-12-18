@@ -50,6 +50,13 @@ title font in Stream Deck cuts off both ends again. The marks are:
   T3 catches up about half a second later. Pressing it resets to the model's default. The first turn
   on a model after Stream Deck starts waits for T3, because T3 only lists a model's levels while its
   picker is open.
+- The dial's touch strip shows the model, the level, and an arc gauge whose needle points at the
+  level's place among the model's levels. A level still waiting for T3 is dimmed. Until the dial
+  has learned a model's levels, the gauge shows only its empty track.
+
+The Focus, Launch, New, and Folder (Open Workspace) keys use T3's sidebar card color with one accent
+each, to match the session keys. Stream Deck reads the plugin's images and the dial layout when the
+app starts, so restart the Stream Deck app after updating the plugin to see changed artwork.
 
 See [controller behavior](behavior.md) for the rules.
 
