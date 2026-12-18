@@ -63,9 +63,9 @@ The marks are:
   picker is open.
 - The dial's touch strip shows the model, the level, and an arc gauge whose needle points at the
   level's place among the model's levels. The gauge is green for light levels (Low, Medium),
-  orange for High, and red for the heaviest (Extra High, XHigh, Max). A level still waiting for T3
-  is dimmed. Until the dial
-  has learned a model's levels, the gauge shows only its empty track.
+  orange for High, red for Extra High and Max, and purple for Ultra. A level still waiting for T3
+  is dimmed. Until the dial has learned a model's levels, the needle uses T3's usual Low to Max
+  span, with Ultra at the top; after the first turn on that model it uses the model's own levels.
 
 The Focus, Launch, New, and Folder (Open Workspace) keys are black with one accent color each, to
 match the session keys. Stream Deck reads the plugin's images and the dial layout when the

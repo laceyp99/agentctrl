@@ -247,7 +247,7 @@ class ReasoningController {
   async #draw(level: string, pending = false): Promise<void> {
     const levels = this.#confirmed?.levels ?? null;
     const index = levels ? levels.indexOf(level) : -1;
-    const position = levels && index >= 0 ? index / Math.max(1, levels.length - 1) : null;
+    const position = levels && index >= 0 ? index / Math.max(1, levels.length - 1) : estimatedPosition(level);
     const payload = {
       gauge: gaugeImage(position, levelColor(level), pending),
       model: this.#confirmed?.model ?? "Reasoning",
@@ -259,8 +259,23 @@ class ReasoningController {
 
 const GAUGE_TRACK = "#44403c";
 
-/** Green for light levels, orange for High, red for the heaviest (Extra High, XHigh, Max). */
+/**
+ * Where a level sits on the gauge before the model's own levels are known (T3 lists them only
+ * while its picker is open). T3 orders every level None, Minimal, Low, Medium, High, Extra High,
+ * Max, Ultra; most models span Low to Max, so that span fills the arc and the rest clamp to its ends.
+ */
+function estimatedPosition(level: string): number | null {
+  const rank = ["low", "medium", "high", "extra high", "max"];
+  const name = level.toLowerCase().replace(/^xhigh$/, "extra high");
+  if (/^(none|minimal)$/.test(name)) return 0;
+  if (name === "ultra") return 1;
+  const index = rank.indexOf(name);
+  return index >= 0 ? index / (rank.length - 1) : null;
+}
+
+/** Green for light levels, orange for High, red for Extra High and Max, purple for Ultra. */
 function levelColor(level: string): string {
+  if (/ultra/i.test(level)) return "#a855f7";
   if (/extra|xhigh|max/i.test(level)) return "#dc2626";
   if (/high/i.test(level)) return "#fb923c";
   return "#4ade80";
@@ -269,7 +284,7 @@ function levelColor(level: string): string {
 /**
  * The dial's arc gauge, 80 x 80: a 240-degree track from lower left over the top to lower right,
  * filled up to the level's place among the model's levels, with a needle pointing at it, both in
- * the level's color. With the levels still unknown it shows the empty track.
+ * the level's color. With no position it shows the empty track.
  */
 function gaugeImage(position: number | null, color: string, pending: boolean): string {
   const center = { x: 40, y: 46 };
@@ -415,17 +430,17 @@ const CARD_GLYPH = `<rect x="6" y="12" width="68" height="56" rx="10" fill="none
 
 /**
  * A session key, 144 x 144 on black: an optional colored bar across the top edge, clear of the
- * key's rounded corners; the card's project icon top left (52 px) and provider icon top right
- * (34 px), the window helper's sizes; then the two text lines. The text sits well above the bottom
+ * key's rounded corners; below it the card's project icon top left (48 px) and provider icon top
+ * right (34 px), centered on one line; then the two text lines. The text sits well above the bottom
  * edge so it stays readable when the deck is seen from an angle.
  */
 function slotKeyImage(lines: readonly [string, string], icons: CardIcons | null, bar: string | null): string {
   const parts = ['<rect width="144" height="144" fill="#000"/>'];
   if (bar) parts.push(`<rect x="20" y="1" width="104" height="6" rx="3" fill="${bar}"/>`);
   parts.push(icons?.project
-    ? `<image x="12" y="10" width="52" height="52" xlink:href="data:image/png;base64,${icons.project}"/>`
-    : `<g transform="translate(12 10) scale(.65)">${CARD_GLYPH}</g>`);
-  if (icons?.provider) parts.push(`<image x="98" y="14" width="34" height="34" xlink:href="data:image/png;base64,${icons.provider}"/>`);
+    ? `<image x="14" y="17" width="48" height="48" xlink:href="data:image/png;base64,${icons.project}"/>`
+    : `<g transform="translate(14 17) scale(.6)">${CARD_GLYPH}</g>`);
+  if (icons?.provider) parts.push(`<image x="96" y="24" width="34" height="34" xlink:href="data:image/png;base64,${icons.provider}"/>`);
   const text = (y: number, color: string, value: string) =>
     `<text x="72" y="${y}" text-anchor="middle" font-family="Arial, sans-serif" font-weight="bold" font-size="${KEY_FONT_PX}" fill="${color}">${escapeXml(value)}</text>`;
   parts.push(text(93, "#d6d3d1", lines[0]), text(121, "#ffffff", lines[1]));
