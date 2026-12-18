@@ -36,7 +36,8 @@ const USAGE = `Usage: npm run plugin:simulate -- [steps...] [--verbose]
 With no steps, the simulator only shows what the keys and dial display (read-only).
 Steps run in order, each waiting for the plugin to finish:
   press:<key>   press a key: ${KEY_NAMES.join(", ")}
-  turn:<n>      turn the reasoning dial n ticks (for example turn:1, turn:-2)
+  turn:<n>      turn the reasoning dial n ticks in one event (for example turn:1, turn:-2)
+  spin:<n>      flick the dial: n one-tick events 30 ms apart, like a fast spin
   dial-press    press the reasoning dial (reset to the model's default)
   wait:<ms>     keep watching for a while
 
@@ -50,6 +51,7 @@ const display = new Map(LAYOUT.map((item) => [item.name, { title: null, feedback
 const alerts = [];
 const bridge = { inFlight: 0, requests: 0, lastActivity: 0 };
 let plugin = null;
+let platform = null;
 let finishing = false;
 
 function log(line) {
@@ -80,6 +82,8 @@ function parseStep(text) {
   if (press && KEY_NAMES.includes(press[1])) return { kind: "press", key: press[1], text };
   const turn = /^turn:([+-]?\d+)$/.exec(text);
   if (turn && Number(turn[1]) !== 0) return { kind: "turn", ticks: Number(turn[1]), text };
+  const spin = /^spin:([+-]?\d+)$/.exec(text);
+  if (spin && Number(spin[1]) !== 0) return { kind: "spin", ticks: Number(spin[1]), text };
   if (text === "dial-press") return { kind: "dial-press", text };
   const wait = /^wait:(\d+)$/.exec(text);
   if (wait) return { kind: "wait", milliseconds: Number(wait[1]), text };
@@ -105,6 +109,9 @@ async function startBridge(pipe, verbose) {
   }
   const [{ createApplication }, { serveDispatcher }] = modules;
   const application = await createApplication(process.env);
+  // Mirror `agentctl serve`: start the T3 window helper before the first key press.
+  platform = application.platform;
+  platform.warm();
   const inner = application.controller.dispatcher;
   const dispatcher = {
     async dispatch(request) {
@@ -187,9 +194,11 @@ async function finish() {
     if (value != null) console.log(`  ${name.padEnd(10)}${value}`);
   }
   console.log(`  alerts    ${alerts.length ? alerts.join(", ") : "none"}`);
-  console.log(failures.length ? `FAIL (${failures.length})` : "PASS");
+  const problems = failures.length + alerts.length;
+  console.log(problems ? `FAIL (${problems})` : "PASS");
   plugin?.kill();
-  process.exit(failures.length || alerts.length ? 1 : 0);
+  platform?.dispose();
+  process.exit(problems ? 1 : 0);
 }
 
 async function main() {
@@ -288,6 +297,11 @@ async function main() {
       send("keyUp", key);
     } else if (step.kind === "turn") {
       send("dialRotate", dial, { ticks: step.ticks, pressed: false });
+    } else if (step.kind === "spin") {
+      for (let tick = 0; tick < Math.abs(step.ticks); tick += 1) {
+        if (tick > 0) await delay(30);
+        send("dialRotate", dial, { ticks: Math.sign(step.ticks), pressed: false });
+      }
     } else {
       send("dialDown", dial);
       send("dialUp", dial);

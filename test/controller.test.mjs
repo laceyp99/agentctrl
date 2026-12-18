@@ -22,8 +22,8 @@ async function withController(sessions, run) {
       calls.push(["open", target.id]);
       return { action: "open-session", message: "opened", verified: true };
     },
-    reasoning: async (action) => {
-      calls.push(["reasoning", action]);
+    reasoning: async (action, level) => {
+      calls.push(["reasoning", action, level]);
       return { action, effective: "Medium", outcome: "applied" };
     },
   };
@@ -31,6 +31,7 @@ async function withController(sessions, run) {
   const config = defaultConfig();
   const aggregator = new SessionAggregator({ adapter, stateStore, config, paths, logger: nullLogger });
   const platform = {
+    readT3WindowTitle: async () => "repo / Running thread",
     commandExists: async () => true,
     openWorkspace: (path) => calls.push(["workspace", path]),
   };
@@ -47,10 +48,11 @@ async function withController(sessions, run) {
 
 test("a slot press opens that thread and makes it the workspace context", async () => {
   const waiting = session({ id: "waiting", state: "waiting", workspaceRoot: "C:\\waiting" });
-  const running = session({ id: "running", state: "running", workspaceRoot: "C:\\running" });
+  const running = session({ id: "running", state: "running", title: "Running thread", project: "repo", workspaceRoot: "C:\\running" });
   await withController([running, waiting], async ({ dispatch, calls, stateStore }) => {
     const listed = await dispatch("sessions");
     assert.deepEqual(listed.slots.map((slot) => slot.session.id), ["waiting", "running"]);
+    assert.equal(listed.activeSessionId, "running", "the thread in T3's window title is the active one");
 
     await dispatch("session-slot", "2", "open");
     assert.equal((await stateStore.load()).lastSelectedSessionId, "running");
@@ -64,7 +66,8 @@ test("reasoning forwards dial actions and rejects anything else", async () => {
   await withController([], async ({ dispatch, calls }) => {
     await dispatch("reasoning", "up");
     await dispatch("reasoning");
-    assert.deepEqual(calls, [["reasoning", "up"], ["reasoning", "get"]]);
+    await dispatch("reasoning", "set", "Extra", "High");
+    assert.deepEqual(calls, [["reasoning", "up", undefined], ["reasoning", "get", undefined], ["reasoning", "set", "Extra High"]]);
     await assert.rejects(dispatch("reasoning", "xhigh"), (error) => error.code === "INVALID_ARGUMENT");
   });
 });

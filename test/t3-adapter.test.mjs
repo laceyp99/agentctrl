@@ -68,45 +68,52 @@ test("T3 opens a thread by its sidebar title and project, failing visibly when t
   });
   const target = session({ title: "Fix \"quotes\"", project: "repo" });
   assert.equal((await t3.openSession(target)).verified, true);
-  assert.deepEqual(calls, [["T3 Code (Nightly)", "Fix \"quotes\"", "repo"]]);
+  assert.deepEqual(calls, [["Fix \"quotes\"", "repo"]]);
 
   result = { opened: false, reason: "not-in-sidebar" };
   await assert.rejects(t3.openSession(target), (error) => error.code === "NOT_FOUND");
 });
 
-test("T3 reasoning press resets to the model default and reports the read-back level", async () => {
-  const actions = [];
+function composer(level, extra = {}) {
+  return { model: "Claude Opus 5.5", level, levels: ["Low", "Medium", "High"], defaultLevel: "Medium", fastMode: null, ...extra };
+}
+
+test("T3 reasoning maps dial actions to picker targets and reports the read-back level", async () => {
+  const targets = [];
   let level = "High";
   const t3 = adapter({
     platform: {
-      t3Reasoning: async (_process, action) => {
-        actions.push(action);
-        if (action === "default") level = "Medium";
-        return { model: "Claude Opus 5.5", level, levels: action === "read" ? null : ["Low", "Medium", "High"], fastMode: null };
+      readT3Reasoning: async () => composer(level),
+      setT3Reasoning: async (target) => {
+        targets.push(target);
+        const before = composer(level);
+        if (target.default) level = "Medium";
+        if (target.level) level = target.level;
+        return { before, after: composer(level) };
       },
     },
   });
   const pressed = await t3.reasoning("press");
-  assert.deepEqual(actions, ["read", "default"]);
   assert.equal(pressed.effective, "Medium");
   assert.equal(pressed.outcome, "applied");
-
-  const atDefault = await t3.reasoning("press");
-  assert.equal(atDefault.outcome, "unchanged");
-
-  actions.length = 0;
+  assert.equal((await t3.reasoning("press")).outcome, "unchanged");
+  assert.equal((await t3.reasoning("set", "Low")).display, "Low");
+  await t3.reasoning("up");
+  await t3.reasoning("down");
+  assert.deepEqual(targets, [{ default: true }, { default: true }, { level: "Low" }, { delta: 1 }, { delta: -1 }]);
+  await assert.rejects(t3.reasoning("set"), (error) => error.code === "INVALID_ARGUMENT");
   const read = await t3.reasoning("get");
-  assert.deepEqual(actions, ["read"]);
-  assert.equal(read.display, "Medium");
+  assert.equal(read.display, "Low");
+  assert.equal(read.defaultLevel, "Medium");
 });
 
 test("T3 reasoning is rejected when no composer or no levels are visible", async () => {
-  const noWindow = await adapter({ platform: { t3Reasoning: async () => null } }).reasoning("up");
+  const noWindow = await adapter({ platform: { setT3Reasoning: async () => null } }).reasoning("up");
   assert.equal(noWindow.outcome, "rejected");
   assert.equal(noWindow.display, "Unknown");
 
   const noLevels = await adapter({
-    platform: { t3Reasoning: async () => ({ model: "Haiku", level: null, levels: [], fastMode: null }) },
+    platform: { setT3Reasoning: async () => ({ before: composer("Medium"), after: composer(null, { levels: null }) }) },
   }).reasoning("up");
   assert.equal(noLevels.outcome, "rejected");
   assert.equal(noLevels.display, "N/A");

@@ -51,7 +51,7 @@ agentctl focus
 agentctl launch
 agentctl new
 agentctl workspace open [--slot 1|--session <t3-thread-id>]
-agentctl reasoning get|up|down|press
+agentctl reasoning get|set <level>|up|down|press
 agentctl doctor --json
 agentctl authorize t3
 agentctl serve
@@ -75,8 +75,8 @@ npm.cmd run check
 npm.cmd run plugin:check
 ```
 
-The root suite covers the T3 client and adapter, ranking, state, workspace routing, the Windows
-helper wrappers, and controller commands. The plugin check type-checks, bundles, and validates the
+The root suite covers the T3 client and adapter, ranking, state, workspace routing, the T3 window
+helper client, and controller commands. The plugin check type-checks, bundles, and validates the
 Stream Deck manifest.
 
 `npm.cmd run plugin:simulate` runs the real plugin against live T3 without the hardware. See

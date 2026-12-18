@@ -1,67 +1,85 @@
-import { access } from "node:fs/promises";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-
 import { AgentctlError } from "../core/errors.js";
 import type { ComposerReasoning } from "../core/reasoning.js";
-import { nullLogger, type Logger } from "../logging.js";
 import type { CommandRunner } from "./process.js";
-
-export type ComposerAction = "read" | "up" | "down" | "default";
 
 export interface OpenThreadResult {
   readonly opened: boolean;
   readonly reason: "no-window" | "not-in-sidebar" | "ambiguous" | null;
 }
 
+/** An absolute level, a number of steps up or down, or the model's default level. */
+export type ReasoningTarget =
+  | { readonly level: string }
+  | { readonly delta: number }
+  | { readonly default: true };
+
+export interface ComposerChange {
+  readonly before: ComposerReasoning;
+  readonly after: ComposerReasoning | null;
+}
+
+/** Sends requests to the long-running T3 window helper (see UiHost). */
+export interface WindowRequester {
+  request(operation: string, fields?: Readonly<Record<string, unknown>>): Promise<unknown>;
+  warm(): void;
+  dispose(): void;
+}
+
 export interface WindowsPlatform {
-  focusProcess(processName: string, shortcut?: string): Promise<boolean>;
-  openT3Thread(processName: string, title: string, project: string): Promise<OpenThreadResult>;
-  t3Reasoning(processName: string, action: ComposerAction): Promise<ComposerReasoning | null>;
+  focusT3(shortcut?: string): Promise<boolean>;
+  openT3Thread(title: string, project: string): Promise<OpenThreadResult>;
+  readT3Reasoning(): Promise<ComposerReasoning | null>;
+  /** T3's window title, "<project> / <thread title>" for the thread it is showing. */
+  readT3WindowTitle(): Promise<string | null>;
+  setT3Reasoning(target: ReasoningTarget): Promise<ComposerChange | null>;
   openWorkspace(path: string, editorCommand: string, editorArguments: readonly string[]): void;
   commandExists(command: string): Promise<boolean>;
+  /** Starts the window helper and finds the composer before the first key press needs them. */
+  warm(): void;
+  dispose(): void;
 }
 
 export class NativeWindowsPlatform implements WindowsPlatform {
   readonly #runner: CommandRunner;
-  readonly #scriptDirectory: string;
-  readonly #logger: Logger;
+  readonly #host: WindowRequester;
 
-  constructor(runner: CommandRunner, scriptDirectory = fileURLToPath(
-    new URL("../../scripts/windows/", import.meta.url),
-  ), logger: Logger = nullLogger) {
+  constructor(runner: CommandRunner, host: WindowRequester) {
     this.#runner = runner;
-    this.#scriptDirectory = scriptDirectory;
-    this.#logger = logger;
+    this.#host = host;
   }
 
-  async focusProcess(processName: string, shortcut?: string): Promise<boolean> {
-    const result = await this.#runScript("focus-process.ps1", [
-      "-ProcessName", processName,
-      ...(shortcut ? ["-Shortcut", shortcut] : []),
-    ]);
-    return result.exitCode === 0 && result.stdout.trim().toLowerCase() === "true";
+  async focusT3(shortcut?: string): Promise<boolean> {
+    return await this.#host.request("focus", shortcut ? { shortcut } : {}) === true;
   }
 
-  async openT3Thread(processName: string, title: string, project: string): Promise<OpenThreadResult> {
-    const value = await this.#jsonScript("open-t3-thread.ps1", [
-      "-ProcessName", processName,
-      "-TitleBase64", Buffer.from(title, "utf8").toString("base64"),
-      "-ProjectBase64", Buffer.from(project, "utf8").toString("base64"),
-    ]);
+  async openT3Thread(title: string, project: string): Promise<OpenThreadResult> {
+    const value = await this.#host.request("open", { title, project });
     if (!isOpenThreadResult(value)) {
       throw new AgentctlError("EXTERNAL_FAILURE", "The T3 sidebar helper returned an unexpected result.");
     }
-    return { opened: value.opened, reason: value.reason || null };
+    return { opened: value.opened, reason: value.reason ?? null };
   }
 
-  async t3Reasoning(processName: string, action: ComposerAction): Promise<ComposerReasoning | null> {
-    const value = await this.#jsonScript("t3-reasoning.ps1", ["-ProcessName", processName, "-Action", action]);
+  async readT3Reasoning(): Promise<ComposerReasoning | null> {
+    const value = await this.#host.request("read-reasoning");
     if (value === null) return null;
-    if (!isComposerReasoning(value)) {
-      throw new AgentctlError("EXTERNAL_FAILURE", "T3 returned an unexpected composer reasoning state.");
-    }
+    if (!isComposerReasoning(value)) throw unexpectedComposer();
     return value;
+  }
+
+  async readT3WindowTitle(): Promise<string | null> {
+    const value = await this.#host.request("window-title");
+    return typeof value === "string" ? value : null;
+  }
+
+  async setT3Reasoning(target: ReasoningTarget): Promise<ComposerChange | null> {
+    const value = await this.#host.request("set-reasoning", target);
+    if (value === null) return null;
+    const change = value as Partial<ComposerChange>;
+    if (!isComposerReasoning(change.before) || !(change.after === null || isComposerReasoning(change.after))) {
+      throw unexpectedComposer();
+    }
+    return { before: change.before, after: change.after };
   }
 
   openWorkspace(path: string, editorCommand: string, editorArguments: readonly string[]): void {
@@ -73,49 +91,24 @@ export class NativeWindowsPlatform implements WindowsPlatform {
     return result.exitCode === 0 && result.stdout.trim().length > 0;
   }
 
-  async #jsonScript(name: string, arguments_: readonly string[]): Promise<unknown> {
-    const result = await this.#runScript(name, arguments_);
-    if (result.exitCode !== 0) {
-      throw new AgentctlError("EXTERNAL_FAILURE", `Windows helper '${name}' failed.`, {
-        stderr: result.stderr.trim().slice(0, 500),
-      });
-    }
-    try {
-      return JSON.parse(result.stdout.trim()) as unknown;
-    } catch (error) {
-      throw new AgentctlError("EXTERNAL_FAILURE", `Windows helper '${name}' returned invalid JSON.`, {}, { cause: error });
-    }
+  warm(): void {
+    this.#host.warm();
   }
 
-  async #runScript(name: string, arguments_: readonly string[]) {
-    const script = join(this.#scriptDirectory, name);
-    try {
-      await access(script);
-    } catch (error) {
-      throw new AgentctlError("CONFIGURATION", `Missing Windows helper '${name}'.`, { script }, { cause: error });
-    }
-    const startedAt = performance.now();
-    const result = await this.#runner.run("powershell.exe", [
-      "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
-      ...arguments_,
-    ], { timeoutMs: 8_000 });
-    const durationMs = performance.now() - startedAt;
-    if (durationMs >= 250) {
-      this.#logger.info("Windows helper completed.", {
-        helper: name,
-        durationMs: Math.round(durationMs),
-        exitCode: result.exitCode,
-      });
-    }
-    return result;
+  dispose(): void {
+    this.#host.dispose();
   }
 }
 
-function isOpenThreadResult(value: unknown): value is { readonly opened: boolean; readonly reason: OpenThreadResult["reason"] | "" } {
+function unexpectedComposer(): AgentctlError {
+  return new AgentctlError("EXTERNAL_FAILURE", "T3 returned an unexpected composer reasoning state.");
+}
+
+function isOpenThreadResult(value: unknown): value is { readonly opened: boolean; readonly reason: OpenThreadResult["reason"] } {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   return typeof item.opened === "boolean"
-    && (item.reason === null || item.reason === "" || ["no-window", "not-in-sidebar", "ambiguous"].includes(String(item.reason)));
+    && (item.reason === null || ["no-window", "not-in-sidebar", "ambiguous"].includes(String(item.reason)));
 }
 
 function isComposerReasoning(value: unknown): value is ComposerReasoning {
@@ -124,5 +117,6 @@ function isComposerReasoning(value: unknown): value is ComposerReasoning {
   return typeof item.model === "string"
     && (item.level === null || typeof item.level === "string")
     && (item.levels === null || (Array.isArray(item.levels) && item.levels.every((level) => typeof level === "string")))
+    && (item.defaultLevel === null || typeof item.defaultLevel === "string")
     && (item.fastMode === null || item.fastMode === "standard" || item.fastMode === "fast");
 }

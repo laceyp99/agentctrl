@@ -9,6 +9,8 @@ export interface SessionRecord {
 }
 
 export interface SessionsResult {
+  /** The thread T3's window is showing, when it is one of the listed sessions. */
+  readonly activeSessionId: string | null;
   readonly slots: readonly {
     readonly slot: number;
     readonly session: SessionRecord;
@@ -16,8 +18,12 @@ export interface SessionsResult {
 }
 
 export interface ReasoningResult {
+  readonly model: string | null;
   readonly display: string;
   readonly effective: string | null;
+  /** The current model's levels in picker order, once T3's picker has been opened for it. */
+  readonly levels: readonly string[] | null;
+  readonly defaultLevel: string | null;
   readonly outcome: "applied" | "unchanged" | "rejected";
   readonly message: string;
 }

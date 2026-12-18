@@ -1,41 +1,87 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import test from "node:test";
 
+import { UiHost } from "../dist/platform/ui-host.js";
 import { NativeWindowsPlatform } from "../dist/platform/windows.js";
 
-function platformReturning(stdout, calls = []) {
-  return new NativeWindowsPlatform({
-    run: async (command, arguments_) => {
-      calls.push([command, arguments_]);
-      return { exitCode: 0, stdout, stderr: "" };
-    },
+/** A stand-in for the PowerShell host: `reply(request)` decides each answer, or returns undefined to hang. */
+function fakeHost(reply) {
+  const spawned = [];
+  const spawnHost = () => {
+    const child = new EventEmitter();
+    child.stdin = new PassThrough();
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.killed = false;
+    child.kill = () => { child.killed = true; };
+    child.written = [];
+    child.stdin.setEncoding("utf8");
+    child.stdin.on("data", (chunk) => {
+      for (const line of chunk.split("\n").filter(Boolean)) {
+        child.written.push(line);
+        const request = JSON.parse(line);
+        const answer = reply(request, child);
+        if (answer !== undefined) child.stdout.write(`${JSON.stringify({ id: request.id, ...answer })}\n`);
+      }
+    });
+    spawned.push(child);
+    return child;
+  };
+  return { spawnHost, spawned };
+}
+
+test("the window host matches answers to requests and escapes non-ASCII titles", async () => {
+  const { spawnHost, spawned } = fakeHost((request) => (
+    request.op === "open" ? { ok: true, data: { opened: true, reason: null } } : { ok: false, error: "no composer" }
+  ));
+  const host = new UiHost(spawnHost);
+  assert.deepEqual(await host.request("open", { title: "Café “quotes”", project: "repo" }), { opened: true, reason: null });
+  await assert.rejects(host.request("read-reasoning"), (error) => error.code === "EXTERNAL_FAILURE" && /no composer/.test(error.message));
+  assert.equal(spawned.length, 1, "one host serves every request");
+  assert.match(spawned[0].written[0], /^[\x00-\x7f]+$/);
+  assert.equal(JSON.parse(spawned[0].written[0]).title, "Café “quotes”");
+  host.dispose();
+});
+
+test("a hung window host times out, is stopped, and the next request starts a fresh one", async () => {
+  let hang = true;
+  const { spawnHost, spawned } = fakeHost(() => (hang ? undefined : { ok: true, data: true }));
+  const host = new UiHost(spawnHost, { timeoutMs: 20 });
+  await assert.rejects(host.request("focus"), (error) => error.code === "TIMEOUT");
+  assert.equal(spawned[0].killed, true);
+  hang = false;
+  assert.equal(await host.request("focus"), true);
+  assert.equal(spawned.length, 2);
+  host.dispose();
+});
+
+test("requests waiting on a window host that exits fail instead of hanging", async () => {
+  const { spawnHost, spawned } = fakeHost(() => undefined);
+  const host = new UiHost(spawnHost);
+  const pending = host.request("open", { title: "a", project: "b" });
+  spawned[0].emit("exit", 1);
+  await assert.rejects(pending, (error) => error.code === "EXTERNAL_FAILURE");
+});
+
+function platformAnswering(data, calls = []) {
+  return new NativeWindowsPlatform({}, {
+    request: async (operation, fields) => { calls.push([operation, fields]); return data; },
+    warm: () => undefined,
+    dispose: () => undefined,
   });
 }
 
-test("thread titles reach the sidebar helper base64-encoded so quotes cannot break arguments", async () => {
+test("composer reads and changes are checked before the controller sees them", async () => {
+  const state = { model: "GPT-6.3", level: "High", levels: ["Low", "High"], defaultLevel: "Low", fastMode: "standard" };
   const calls = [];
-  const platform = platformReturning(JSON.stringify({ opened: false, reason: "not-in-sidebar" }), calls);
-  const result = await platform.openT3Thread("T3 Code (Nightly)", "Fix \"quoted\" title", "repo");
-  assert.deepEqual(result, { opened: false, reason: "not-in-sidebar" });
-  const args = calls[0][1];
-  const title = args[args.indexOf("-TitleBase64") + 1];
-  assert.equal(Buffer.from(title, "base64").toString("utf8"), "Fix \"quoted\" title");
-});
-
-test("composer reasoning parses the helper's read-back and treats null as no window", async () => {
-  const state = { model: "GPT-6.3", level: "High", levels: ["Low", "Medium", "High"], fastMode: "standard" };
-  const calls = [];
-  assert.deepEqual(await platformReturning(JSON.stringify(state), calls).t3Reasoning("T3 Code (Nightly)", "up"), state);
-  assert.deepEqual(calls[0][1].slice(-2), ["-Action", "up"]);
-  assert.equal(await platformReturning("null").t3Reasoning("T3 Code (Nightly)", "read"), null);
-  await assert.rejects(
-    platformReturning(JSON.stringify({ model: 3 })).t3Reasoning("T3 Code (Nightly)", "read"),
-    (error) => error.code === "EXTERNAL_FAILURE",
-  );
-});
-
-test("focus sends an optional shortcut in the same helper call", async () => {
-  const calls = [];
-  assert.equal(await platformReturning("true", calls).focusProcess("T3 Code (Nightly)", "^n"), true);
-  assert.deepEqual(calls[0][1].slice(-4), ["-ProcessName", "T3 Code (Nightly)", "-Shortcut", "^n"]);
+  assert.deepEqual(await platformAnswering({ before: { ...state, level: "Low" }, after: state }, calls).setT3Reasoning({ level: "High" }), {
+    before: { ...state, level: "Low" },
+    after: state,
+  });
+  assert.deepEqual(calls, [["set-reasoning", { level: "High" }]]);
+  assert.equal(await platformAnswering(null).readT3Reasoning(), null);
+  await assert.rejects(platformAnswering({ model: 3 }).readT3Reasoning(), (error) => error.code === "EXTERNAL_FAILURE");
+  await assert.rejects(platformAnswering({ opened: "yes" }).openT3Thread("a", "b"), (error) => error.code === "EXTERNAL_FAILURE");
 });

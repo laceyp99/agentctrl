@@ -41,13 +41,22 @@ orchestration:operate` explicitly. Revoked tokens return `401` with `session_rev
   `Ctrl+1` through `Ctrl+9` follow a sidebar order (pins, groups, manual reordering) that the API
   does not expose. agentctl clicks sidebar rows instead.
 - Chromium exposes the window to UI Automation once a client asks. Useful elements:
-  - Sidebar rows: `Button` named `<thread title>, <project title>` with the Invoke pattern.
+  - Window: named `<project title> / <thread title>` for the thread it is showing. After a sidebar
+    click it changes in roughly 0.3 to 0.5 seconds, and the composer follows up to about 0.35
+    seconds later.
+  - Sidebar rows: `Button` named `<thread title>, <project title>` with the Invoke pattern. While a
+    thread is busy its row reads `<thread title>, Working, <project title>`.
   - Sidebar groups: `Button` named like `Working 2` or `Settled 695` with ExpandCollapse.
   - Composer model picker: `Button` named `<model>, <level>` (Codex appends ` · Standard` or
     ` · Fast`) with ExpandCollapse. Expanded, it contains a `Group` named `Reasoning` of
     `RadioButton`s (the default is named like `Medium Default`) and a `Fast Mode` group with
     `Standard` and `Fast`. Codex also lists a lowercase `persistent` entry, which agentctl skips.
 - `Ctrl+N` (`chat.new`) starts a new thread when the terminal does not have focus.
+- T3 has `composer.increaseEffort` and `composer.decreaseEffort` keybinding commands with no default
+  keys. Using them would mean editing the user's `keybindings.json` and taking keyboard focus on every
+  dial turn, so agentctl uses the picker instead.
+- The picker refuses to expand while its previous menu is still closing (`InvalidOperationException`
+  for a few hundred milliseconds); the window helper retries.
 
 ### Provider reasoning options (for reference)
 

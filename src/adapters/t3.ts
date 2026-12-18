@@ -4,8 +4,7 @@ import { AgentctlError, toAgentctlError } from "../core/errors.js";
 import { reasoningResult, type ReasoningAction, type ReasoningResult } from "../core/reasoning.js";
 import type { Session, SessionState } from "../core/session.js";
 import type { CommandRunner } from "../platform/process.js";
-import type { WindowsPlatform } from "../platform/windows.js";
-import { T3_PROCESS_NAME } from "../services/t3-auth.js";
+import type { ReasoningTarget, WindowsPlatform } from "../platform/windows.js";
 import {
   T3_ORCHESTRATION_PROTOCOL,
   type T3Client,
@@ -65,7 +64,7 @@ export class T3Adapter {
   }
 
   async focus(): Promise<ActionResult> {
-    if (!await this.#platform.focusProcess(T3_PROCESS_NAME)) {
+    if (!await this.#platform.focusT3()) {
       throw new AgentctlError("UNAVAILABLE", "T3 Code does not have a focusable window.");
     }
     return { action: "focus", message: "Focused T3 Code.", verified: true };
@@ -84,7 +83,7 @@ export class T3Adapter {
   }
 
   async newSession(): Promise<ActionResult> {
-    if (!await this.#platform.focusProcess(T3_PROCESS_NAME, "^n")) {
+    if (!await this.#platform.focusT3("^n")) {
       throw new AgentctlError("UNAVAILABLE", "T3 Code does not have a focusable window.");
     }
     return { action: "new", message: "Opened a new T3 thread with Ctrl+N.", verified: false };
@@ -92,7 +91,7 @@ export class T3Adapter {
 
   /** Clicks the thread's sidebar row, which T3 names "<title>, <project>". */
   async openSession(session: Session): Promise<ActionResult> {
-    const result = await this.#platform.openT3Thread(T3_PROCESS_NAME, session.title, session.project);
+    const result = await this.#platform.openT3Thread(session.title, session.project);
     if (result.opened) {
       return { action: "open-session", message: `Opened T3 thread ${session.title}.`, verified: true };
     }
@@ -108,12 +107,14 @@ export class T3Adapter {
     );
   }
 
-  /** Reads or steps the level in the composer of the thread T3 is showing. */
-  async reasoning(action: ReasoningAction): Promise<ReasoningResult> {
-    const before = await this.#platform.t3Reasoning(T3_PROCESS_NAME, "read");
-    if (action === "get" || !before) return reasoningResult(action, before, before);
-    const after = await this.#platform.t3Reasoning(T3_PROCESS_NAME, action === "press" ? "default" : action);
-    return reasoningResult(action, before, after);
+  /** Reads or changes the level in the composer of the thread T3 is showing. `set` needs a level. */
+  async reasoning(action: ReasoningAction, level?: string): Promise<ReasoningResult> {
+    if (action === "get") {
+      const current = await this.#platform.readT3Reasoning();
+      return reasoningResult(action, current, current);
+    }
+    const change = await this.#platform.setT3Reasoning(reasoningTarget(action, level));
+    return reasoningResult(action, change?.before ?? null, change ? change.after : null);
   }
 
   async doctor(context: T3Context): Promise<T3DoctorResult> {
@@ -130,7 +131,7 @@ export class T3Adapter {
     } catch (error) {
       warnings.push(toAgentctlError(error).message);
     }
-    const composer = await this.#platform.t3Reasoning(T3_PROCESS_NAME, "read").catch(() => null);
+    const composer = await this.#platform.readT3Reasoning().catch(() => null);
     const windowFound = composer !== null;
     if (!windowFound) warnings.push("No T3 Code window with a composer was found; keys and the dial need one.");
     try {
@@ -202,4 +203,13 @@ function deriveState(thread: T3ShellThread): {
   }
   if (thread.status === "completed") return { state: "completed", reason: null, actionable: false };
   return { state: "idle", reason: null, actionable: false };
+}
+
+function reasoningTarget(action: Exclude<ReasoningAction, "get">, level: string | undefined): ReasoningTarget {
+  if (action === "set") {
+    if (!level) throw new AgentctlError("INVALID_ARGUMENT", "reasoning set needs a level, such as High.");
+    return { level };
+  }
+  if (action === "press") return { default: true };
+  return { delta: action === "up" ? 1 : -1 };
 }

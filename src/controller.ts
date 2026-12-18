@@ -62,8 +62,13 @@ export class AgentController {
   }
 
   async #sessions() {
-    const result = await this.#aggregator.refresh();
+    const [result, windowTitle] = await Promise.all([
+      this.#aggregator.refresh(),
+      this.#platform.readT3WindowTitle().catch(() => null),
+    ]);
+    const active = result.all.find((session) => windowTitle === `${session.project} / ${session.title}`);
     return {
+      activeSessionId: active?.id ?? null,
       slots: result.slots.map((session, index) => ({ slot: index + 1, session })),
       all: result.all,
       refreshedAt: result.refreshedAt,
@@ -82,16 +87,19 @@ export class AgentController {
   }
 
   async #open(session: Session): Promise<ActionResult> {
+    const result = await this.#adapter.openSession(session);
     await this.#stateStore.recordSelection(session.id);
-    return this.#adapter.openSession(session);
+    return result;
   }
 
   async #reasoning(request: CommandRequest) {
     const action = (request.arguments[0] ?? "get").toLowerCase();
     if (!isReasoningAction(action)) {
-      throw new AgentctlError("INVALID_ARGUMENT", "Reasoning takes get, up, down, or press.", { action });
+      throw new AgentctlError("INVALID_ARGUMENT", "Reasoning takes get, set <level>, up, down, or press.", { action });
     }
-    return this.#adapter.reasoning(action);
+    // Levels can be two words ("Extra High"), quoted or not.
+    const level = request.arguments.slice(1).join(" ").trim();
+    return this.#adapter.reasoning(action, level || undefined);
   }
 
   async #workspace(request: CommandRequest) {

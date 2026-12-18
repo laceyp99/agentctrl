@@ -86,7 +86,13 @@ export class SessionAggregator {
     return session;
   }
 
+  /** Uses the list the keys were last drawn from when it is fresh, so a press does not wait on T3. */
   async find(sessionId: string): Promise<Session> {
+    const cached = this.#lastResult;
+    const fresh = cached && Date.now() - cached.completedAt <= SLOT_CACHE_MAX_AGE_MS
+      ? cached.value.all.find((candidate) => candidate.id === sessionId)
+      : undefined;
+    if (fresh) return fresh;
     const result = await this.refresh();
     const session = result.all.find((candidate) => candidate.id === sessionId);
     if (!session) throw new AgentctlError("NOT_FOUND", "Session is no longer available.", { sessionId });

@@ -22,7 +22,8 @@ The plugin no longer has Focus Pi or Focus Claude actions. If they are still pla
 Stream Deck shows them as missing; delete those keys.
 
 Session keys refresh every three seconds. The first line shows a state mark plus the provider
-(`Codex`, `Claude`, `Pi`); the second line is the T3 project name. The marks are:
+(`Codex`, `Claude`, `Pi`); the second line is the T3 project name, with `●` in front when T3 is
+showing that thread. The marks are:
 
 | Mark | Meaning |
 |---|---|
@@ -35,14 +36,17 @@ Session keys refresh every three seconds. The first line shows a state mark plus
 
 ## Controls
 
-- A session key opens its thread by clicking the matching row in T3's sidebar, then records it as
-  the selected session.
+- A session key moves the `●` to itself at once, opens its thread by clicking the matching row in
+  T3's sidebar, then records it as the selected session. The key confirms once T3 shows the thread,
+  usually within a second.
 - Focus T3 brings the existing window forward; Launch T3 starts the app when it is not running.
 - New Session focuses T3 and sends `Ctrl+N`.
 - Open Workspace opens the last pressed session's worktree or project folder in VS Code, otherwise
   the top-ranked session's.
-- The Reasoning dial steps through the open thread's model levels; pressing it resets to the
-  model's default. Each step takes roughly 1.5 to 3 seconds because it opens and closes the picker.
+- The Reasoning dial steps through the open thread's model levels and shows each new level at once;
+  T3 catches up about half a second later. Pressing it resets to the model's default. The first turn
+  on a model after Stream Deck starts waits for T3, because T3 only lists a model's levels while its
+  picker is open.
 
 See [controller behavior](behavior.md) for the rules.
 
@@ -90,7 +94,8 @@ npm.cmd run plugin:simulate -- press:slot2 dial-press --verbose
 | Step | Effect |
 |---|---|
 | `press:<key>` | Presses `slot1`-`slot4`, `focus`, `launch`, `new`, or `workspace` |
-| `turn:<n>` | Turns the Reasoning dial `n` ticks, negative to go down |
+| `turn:<n>` | Turns the Reasoning dial `n` ticks in one event, negative to go down |
+| `spin:<n>` | Sends `n` one-tick turns 30 ms apart, like a fast spin |
 | `dial-press` | Presses the Reasoning dial |
 | `wait:<ms>` | Keeps watching, for example to see a poll update |
 

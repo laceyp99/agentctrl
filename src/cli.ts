@@ -11,13 +11,18 @@ async function main(): Promise<void> {
   try {
     const request = parseCommandLine(process.argv.slice(2));
     const application = await createApplication(process.env);
-    if (request.command === "serve") {
-      const pipeName = process.env.AGENTCTL_PIPE?.trim() || undefined;
-      await serveDispatcher(application.controller.dispatcher, pipeName, fileURLToPath(import.meta.url), application.logger);
-      return;
+    try {
+      if (request.command === "serve") {
+        const pipeName = process.env.AGENTCTL_PIPE?.trim() || undefined;
+        application.platform.warm();
+        await serveDispatcher(application.controller.dispatcher, pipeName, fileURLToPath(import.meta.url), application.logger);
+        return;
+      }
+      const result = jsonSuccess(await application.controller.dispatcher.dispatch(request));
+      process.stdout.write(`${JSON.stringify(result, null, request.options.json ? 0 : 2)}\n`);
+    } finally {
+      application.platform.dispose();
     }
-    const result = jsonSuccess(await application.controller.dispatcher.dispatch(request));
-    process.stdout.write(`${JSON.stringify(result, null, request.options.json ? 0 : 2)}\n`);
   } catch (error) {
     const normalized = toAgentctlError(error);
     const result: JsonFailure = {

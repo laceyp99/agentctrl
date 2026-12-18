@@ -1,0 +1,346 @@
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidatePattern('^[A-Za-z0-9._() -]+$')]
+    [string]$ProcessName
+)
+
+# Long-running UI Automation host for the agentctl bridge. It reads one JSON request per line on
+# stdin and answers with one JSON line on stdout: {"id":1,"ok":true,"data":...}.
+# Staying alive skips PowerShell's ~0.5 s startup on every key press and lets it remember the T3
+# window and the composer's model picker, so most requests take milliseconds.
+#
+# T3 names sidebar rows "<title>, <project>" and the composer picker "<model>, <level>"; Codex
+# adds a speed: "<model>, <level> · Standard". Expanding the picker shows a "Reasoning" radio
+# group with the levels the model supports.
+
+$ErrorActionPreference = 'Stop'
+$utf8 = New-Object System.Text.UTF8Encoding $false
+[Console]::InputEncoding = $utf8
+[Console]::OutputEncoding = $utf8
+
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class AgentctlUi {
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+}
+'@
+
+$Automation = [System.Windows.Automation.AutomationElement]
+$Scope = [System.Windows.Automation.TreeScope]
+$ControlType = [System.Windows.Automation.ControlType]
+$ExpandPattern = [System.Windows.Automation.ExpandCollapsePattern]::Pattern
+$SelectionItemPattern = [System.Windows.Automation.SelectionItemPattern]::Pattern
+$InvokePattern = [System.Windows.Automation.InvokePattern]::Pattern
+$Collapsed = [System.Windows.Automation.ExpandCollapseState]::Collapsed
+$PickerName = '^.+, [A-Z][A-Za-z]*( [A-Z][A-Za-z]*)?(\s+[^A-Za-z0-9\s]\s+(Standard|Fast))?$'
+
+function New-Condition($Property, $Value) {
+    New-Object System.Windows.Automation.PropertyCondition($Property, $Value)
+}
+function New-And($Left, $Right) {
+    New-Object System.Windows.Automation.AndCondition($Left, $Right)
+}
+$ButtonCondition = New-Condition $Automation::ControlTypeProperty $ControlType::Button
+$RadioCondition = New-Condition $Automation::ControlTypeProperty $ControlType::RadioButton
+$ReasoningGroup = New-And (New-Condition $Automation::ControlTypeProperty $ControlType::Group) (New-Condition $Automation::NameProperty 'Reasoning')
+$FastModeGroup = New-And (New-Condition $Automation::ControlTypeProperty $ControlType::Group) (New-Condition $Automation::NameProperty 'Fast Mode')
+
+$script:handle = [IntPtr]::Zero
+$script:window = $null
+$script:picker = $null
+$script:rows = @{}
+# Levels are only visible while the picker is open, so remember them per model once seen.
+$script:levelsByModel = @{}
+
+function Get-T3Window {
+    if ($null -ne $script:window) {
+        try {
+            if ([long]$script:window.Current.NativeWindowHandle -eq $script:handle.ToInt64()) { return $script:window }
+        } catch { }
+        $script:window = $null
+        $script:picker = $null
+        $script:rows = @{}
+    }
+    $process = Get-Process -Name $ProcessName -ErrorAction SilentlyContinue |
+        Where-Object { $_.MainWindowHandle -ne 0 } |
+        Select-Object -First 1
+    if ($null -eq $process) { return $null }
+    $script:handle = [IntPtr]$process.MainWindowHandle
+    $script:window = $Automation::FromHandle($script:handle)
+    return $script:window
+}
+
+function Set-T3Foreground {
+    if ($null -eq (Get-T3Window)) { return $false }
+    if ([AgentctlUi]::IsIconic($script:handle)) {
+        [void][AgentctlUi]::ShowWindowAsync($script:handle, 9)
+        Start-Sleep -Milliseconds 100
+    }
+    for ($attempt = 0; $attempt -lt 3; $attempt++) {
+        if ($attempt -eq 1) {
+            # Windows only lets the process that received the last input take the foreground.
+            # A synthetic Alt tap counts as input and lifts that lock.
+            [AgentctlUi]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+            [AgentctlUi]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+        }
+        [void][AgentctlUi]::SetForegroundWindow($script:handle)
+        if ([AgentctlUi]::GetForegroundWindow() -eq $script:handle) { return $true }
+        Start-Sleep -Milliseconds 30
+    }
+    return $false
+}
+
+function Invoke-Focus($Request) {
+    $focused = Set-T3Foreground
+    if ($focused -and $Request.shortcut) { [System.Windows.Forms.SendKeys]::SendWait([string]$Request.shortcut) }
+    return $focused
+}
+
+function Test-Row($Row, [string]$Title, [string]$Project) {
+    try { $name = $Row.Current.Name } catch { return $false }
+    return $name.StartsWith("$Title, ") -and $name.EndsWith(", $Project")
+}
+
+function Find-Rows([string]$Title, [string]$Project) {
+    $key = "$Title|$Project"
+    $cached = $script:rows[$key]
+    if ($null -ne $cached -and (Test-Row $cached $Title $Project)) { return ,@($cached) }
+    $script:rows.Remove($key)
+    $found = @($script:window.FindAll($Scope::Descendants, (New-And $ButtonCondition (New-Condition $Automation::NameProperty "$Title, $Project"))))
+    # Rows of busy threads carry a status: "<title>, Working, <project>".
+    if ($found.Count -eq 0) {
+        $found = @($script:window.FindAll($Scope::Descendants, $ButtonCondition) | Where-Object { $_.Current.Name.StartsWith("$Title, ") })
+    }
+    if ($found.Count -eq 1) { $script:rows[$key] = $found[0] }
+    return ,$found
+}
+
+function Invoke-Open($Request) {
+    if ($null -eq (Get-T3Window)) { return @{ opened = $false; reason = 'no-window' } }
+    [void](Set-T3Foreground)
+    $rows = Find-Rows $Request.title $Request.project
+    $expanded = @()
+    if ($rows.Count -eq 0) {
+        # Collapsed groups such as "Working 2" hide their rows; the large "Settled" group is skipped.
+        $groups = @($script:window.FindAll($Scope::Descendants, $ButtonCondition) | Where-Object {
+            $_.Current.Name -match '^[A-Z][A-Za-z]+ \d+$' -and $_.Current.Name -notmatch '^Settled ' -and
+            (@($_.GetSupportedPatterns() | ForEach-Object { $_.Id }) -contains $ExpandPattern.Id)
+        })
+        foreach ($group in $groups) {
+            $pattern = $group.GetCurrentPattern($ExpandPattern)
+            if ($pattern.Current.ExpandCollapseState -eq $Collapsed) {
+                $pattern.Expand()
+                $expanded += $pattern
+            }
+        }
+        if ($expanded.Count -gt 0) {
+            Start-Sleep -Milliseconds 150
+            $rows = Find-Rows $Request.title $Request.project
+        }
+    }
+    try {
+        if ($rows.Count -eq 0) { return @{ opened = $false; reason = 'not-in-sidebar' } }
+        if ($rows.Count -gt 1) { return @{ opened = $false; reason = 'ambiguous' } }
+        $previous = Get-PickerName
+        $rows[0].GetCurrentPattern($InvokePattern).Invoke()
+        # T3 takes a few hundred milliseconds to show the thread. Its window title becomes
+        # "<project> / <title>" when it does, and the composer follows within ~100 ms. Waiting
+        # for both means the next dial turn reaches the opened thread, not the previous one.
+        # Two threads on the same model and level look identical, hence the short cap.
+        $expected = "$($Request.project) / $($Request.title)"
+        for ($attempt = 0; $attempt -lt 100 -and $script:window.Current.Name -ne $expected; $attempt++) {
+            Start-Sleep -Milliseconds 10
+        }
+        for ($attempt = 0; $attempt -lt 25 -and $null -ne $previous -and (Get-PickerName) -eq $previous; $attempt++) {
+            Start-Sleep -Milliseconds 10
+        }
+        return @{ opened = $true; reason = $null }
+    } finally {
+        foreach ($pattern in $expanded) { $pattern.Collapse() }
+    }
+}
+
+function Get-Picker {
+    if ($null -ne $script:picker) {
+        try {
+            if ($script:picker.Current.Name -match $PickerName) { return $script:picker }
+        } catch { }
+        $script:picker = $null
+    }
+    if ($null -eq (Get-T3Window)) { return $null }
+    # The composer sits below the sidebar, so the last match is the composer's picker.
+    $script:picker = @($script:window.FindAll($Scope::Descendants, $ButtonCondition) | Where-Object {
+        $_.Current.Name -match $PickerName -and
+        (@($_.GetSupportedPatterns() | ForEach-Object { $_.Id }) -contains $ExpandPattern.Id)
+    }) | Select-Object -Last 1
+    return $script:picker
+}
+
+function Get-PickerName {
+    $picker = Get-Picker
+    if ($null -eq $picker) { return $null }
+    return $picker.Current.Name
+}
+
+function Get-ComposerState([string]$Name) {
+    $index = $Name.LastIndexOf(', ')
+    $model = $Name.Substring(0, $index)
+    $parts = $Name.Substring($index + 2) -split '\s+[^A-Za-z0-9\s]\s+', 2
+    $known = $script:levelsByModel[$model]
+    return [ordered]@{
+        model = $model
+        level = $parts[0]
+        # The comma keeps a one-level list an array instead of letting PowerShell unwrap it.
+        levels = if ($known) { ,$known.levels } else { $null }
+        defaultLevel = if ($known) { $known.defaultLevel } else { $null }
+        fastMode = if ($parts.Count -gt 1) { $parts[1].ToLowerInvariant() } else { $null }
+    }
+}
+
+# T3 titles its window "<project> / <thread title>" for the thread it is showing.
+function Invoke-WindowTitle {
+    if ($null -eq (Get-T3Window)) { return $null }
+    return $script:window.Current.Name
+}
+
+function Invoke-ReadReasoning {
+    $picker = Get-Picker
+    if ($null -eq $picker) { return $null }
+    return Get-ComposerState $picker.Current.Name
+}
+
+function Wait-Element($Condition) {
+    for ($attempt = 0; $attempt -lt 60; $attempt++) {
+        $element = $script:window.FindFirst($Scope::Descendants, $Condition)
+        if ($null -ne $element) { return $element }
+        Start-Sleep -Milliseconds 10
+    }
+    return $null
+}
+
+# T3's menu animates. Closing takes about 300 ms, during which the old Reasoning group lingers in
+# the tree, and the picker's reported expand state lags by up to that long in both directions.
+# Acting on a stale state reopens the menu, so the only signal trusted here is a fresh search for
+# the Reasoning group, and Collapse is only retried when T3 rejected the previous call.
+function Test-MenuOpen {
+    return $null -ne $script:window.FindFirst($Scope::Descendants, $ReasoningGroup)
+}
+
+function Wait-MenuClosed {
+    for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        if (-not (Test-MenuOpen)) { return $true }
+        Start-Sleep -Milliseconds 15
+    }
+    return $false
+}
+
+function Open-Picker($Expand) {
+    # A previous menu may still be closing; expanding now would reuse it as it disappears.
+    [void](Wait-MenuClosed)
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        try { $Expand.Expand(); break } catch [System.InvalidOperationException] { Start-Sleep -Milliseconds 25 }
+    }
+    # No group within the wait means the menu did not open or the model has no reasoning levels.
+    return Wait-Element $ReasoningGroup
+}
+
+# Starts closing the menu without waiting for the animation; Open-Picker waits for it instead, so
+# a single change answers as soon as T3 shows the new level.
+function Close-Picker($Expand) {
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        try { $Expand.Collapse(); return } catch [System.InvalidOperationException] {
+            if (-not (Test-MenuOpen)) { return }
+            Start-Sleep -Milliseconds 25
+        }
+    }
+}
+
+function Invoke-SetReasoning($Request) {
+    $picker = Get-Picker
+    if ($null -eq $picker) { return $null }
+    $before = Get-ComposerState $picker.Current.Name
+    $expand = $picker.GetCurrentPattern($ExpandPattern)
+    $wanted = $null
+    try {
+        $group = Open-Picker $expand
+        # Levels are capitalized; Codex also lists a lowercase 'persistent' modifier.
+        $options = if ($null -eq $group) { @() } else {
+            @($group.FindAll($Scope::Descendants, $RadioCondition) | Where-Object { $_.Current.Name -cmatch '^[A-Z]' })
+        }
+        if ($options.Count -gt 0) {
+            $names = @($options | ForEach-Object { $_.Current.Name })
+            $labels = @($names | ForEach-Object { $_ -replace '\s+Default$', '' })
+            $defaultIndex = [Array]::FindIndex([string[]]$names, [Predicate[string]]{ param($name) $name -match '\s+Default$' })
+            $script:levelsByModel[$before.model] = @{
+                levels = $labels
+                defaultLevel = if ($defaultIndex -ge 0) { $labels[$defaultIndex] } else { $null }
+            }
+            $selected = [Array]::FindIndex([object[]]$options, [Predicate[object]]{ param($option) $option.GetCurrentPattern($SelectionItemPattern).Current.IsSelected })
+            if ($selected -lt 0) { $selected = [Array]::IndexOf([string[]]$labels, $before.level) }
+            $target = if ($null -ne $Request.level) {
+                [Array]::IndexOf([string[]]$labels, [string]$Request.level)
+            } elseif ($null -ne $Request.delta) {
+                [Math]::Min($options.Count - 1, [Math]::Max(0, $selected + [int]$Request.delta))
+            } elseif ($defaultIndex -ge 0) { $defaultIndex } else { [Math]::Max(0, $selected) }
+            if ($target -lt 0) { throw "$($before.model) has no '$($Request.level)' level." }
+            if ($target -ne $selected) { $options[$target].GetCurrentPattern($SelectionItemPattern).Select() }
+            $wanted = $labels[$target]
+
+            # agentctl never leaves Fast mode on when it changes reasoning.
+            $speed = $script:window.FindFirst($Scope::Descendants, $FastModeGroup)
+            if ($null -ne $speed) {
+                $fast = $speed.FindFirst($Scope::Descendants, (New-And $RadioCondition (New-Condition $Automation::NameProperty 'Fast')))
+                $standard = $speed.FindFirst($Scope::Descendants, (New-And $RadioCondition (New-Condition $Automation::NameProperty 'Standard')))
+                if ($null -ne $fast -and $null -ne $standard -and $fast.GetCurrentPattern($SelectionItemPattern).Current.IsSelected) {
+                    $standard.GetCurrentPattern($SelectionItemPattern).Select()
+                }
+            }
+        }
+    } finally {
+        Close-Picker $expand
+    }
+
+    # Read back what T3 shows instead of trusting the click.
+    for ($attempt = 0; $attempt -lt 40; $attempt++) {
+        $after = Invoke-ReadReasoning
+        if ($null -eq $wanted -or ($null -ne $after -and $after.level -eq $wanted)) { break }
+        Start-Sleep -Milliseconds 10
+    }
+    if ($null -ne $after -and $null -eq $wanted) { $after.level = $null }
+    return [ordered]@{ before = $before; after = $after }
+}
+
+[Console]::Out.WriteLine('{"ready":true}')
+while ($true) {
+    $line = [Console]::In.ReadLine()
+    if ($null -eq $line) { break }
+    if ($line.Trim().Length -eq 0) { continue }
+    $id = $null
+    try {
+        $request = $line | ConvertFrom-Json
+        $id = $request.id
+        $data = switch ([string]$request.op) {
+            'ping' { $true }
+            'focus' { Invoke-Focus $request }
+            'open' { Invoke-Open $request }
+            'read-reasoning' { Invoke-ReadReasoning }
+            'window-title' { Invoke-WindowTitle }
+            'set-reasoning' { Invoke-SetReasoning $request }
+            default { throw "Unknown request '$($request.op)'." }
+        }
+        $response = [ordered]@{ id = $id; ok = $true; data = $data }
+    } catch {
+        # A failed request may leave stale element references behind; find them again next time.
+        $script:window = $null
+        $script:picker = $null
+        $script:rows = @{}
+        $response = [ordered]@{ id = $id; ok = $false; error = $_.Exception.Message }
+    }
+    [Console]::Out.WriteLine(($response | ConvertTo-Json -Compress -Depth 6))
+}

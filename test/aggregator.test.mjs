@@ -56,3 +56,17 @@ test("concurrent refreshes share work and a key press uses the assignment the ke
     await assert.rejects(aggregator.getSlot(2), (error) => error.code === "NOT_FOUND");
   });
 });
+
+test("opening by id uses the list the keys were drawn from and only asks T3 for unknown ids", async () => {
+  let calls = 0;
+  await withAggregator(async () => {
+    calls += 1;
+    return [session({ id: "shown" })];
+  }, async (aggregator) => {
+    await aggregator.refresh();
+    assert.equal((await aggregator.find("shown")).id, "shown");
+    assert.equal(calls, 1);
+    await assert.rejects(aggregator.find("gone"), (error) => error.code === "NOT_FOUND");
+    assert.equal(calls, 2);
+  });
+});

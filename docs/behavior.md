@@ -26,13 +26,19 @@ Settling a thread in T3 removes it from the keys; there is no separate agentctl 
 
 ## Opening a thread
 
-A key press opens the thread the key was showing, using the slot assignment from the last refresh
-(up to five seconds old) so a reshuffle cannot redirect the press. The bridge then:
+A key press opens the thread the key is showing, by its T3 thread id, so a reshuffle cannot redirect
+the press. The bridge looks the id up in the list the keys were drawn from (refreshing it first only
+when it is more than five seconds old), and the key's `●` marker moves to it at once. The bridge
+then:
 
 1. Restores and focuses the T3 window.
-2. Finds the sidebar row named `<title>, <project>` and clicks it through UI Automation.
+2. Finds the sidebar row named `<title>, <project>` (`<title>, Working, <project>` while the thread
+   is busy) and clicks it through UI Automation.
 3. If the row is hidden in a collapsed group such as **Working**, expands that group, clicks the row,
    and collapses the group again. The **Settled** group is never expanded.
+4. Waits until T3's window title reads `<project> / <title>` and the composer has switched, so a dial
+   turn right after the press reaches the opened thread. T3 takes roughly 0.3 to 0.7 seconds to show
+   a thread; agentctl's own part takes a few milliseconds.
 
 If no row matches, or two rows share the same title and project, the key shows an alert instead of
 guessing.
@@ -43,15 +49,30 @@ Pressing or opening a session records it as the last selected session. `workspac
 order, an explicit `--slot`/`--session`, the last selected session, then the top-ranked session. The
 thread's worktree wins over the project folder.
 
+## Window helper
+
+The bridge keeps one PowerShell UI Automation process (`scripts/windows/t3-ui-host.ps1`) running
+for as long as it runs, and starts it as soon as the bridge launches. Starting PowerShell costs about
+half a second, and finding elements in T3's window another few hundred milliseconds; the helper does
+both once and remembers the window, the composer's picker, and sidebar rows. Reads take a few
+milliseconds, and actions are limited by how fast T3 redraws. A request that gets no answer within
+eight seconds stops the helper, and the next request starts a fresh one.
+
 ## Reasoning dial
 
 The dial acts on the thread the T3 window is showing, through the composer's model picker:
 
 - The picker button is named `<model>, <level>`, for example `Claude Opus 5.5, Medium` or
-  `GPT-6.3-Astra, Medium · Standard`. Reading it does not open anything.
-- Turning the dial opens the picker, selects the next or previous entry in its **Reasoning** group,
-  closes it, and reads the button again to confirm. The levels come from the model itself, so
-  Claude's `Max` or a model with only three levels work without configuration.
+  `GPT-6.3-Astra, Medium · Standard`. Reading it does not open anything, so the dial rereads it every
+  second and follows changes made in T3 itself.
+- Turning the dial draws the new level on the dial at once. The bridge then opens the picker, selects
+  that level in its **Reasoning** group, closes it, and reads the button again to confirm, which
+  takes T3 about half a second. Turns made meanwhile only move the target; only the latest one is
+  applied, so a fast spin becomes one change.
+- The levels come from the model itself, so Claude's `Max` or a model with only three levels work
+  without configuration. T3 lists them only while the picker is open, so the first turn on a model
+  after the plugin starts waits for T3 to confirm it; the plugin remembers each model's levels after
+  that.
 - Pressing the dial selects the entry T3 marks as the model's **Default**.
 - When agentctl changes reasoning and the picker shows **Fast** selected, it switches to
   **Standard**. agentctl never turns Fast on.

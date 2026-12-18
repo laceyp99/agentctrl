@@ -1,4 +1,5 @@
 import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
 
 import { T3Client } from "./adapters/t3-client.js";
 import { T3Adapter } from "./adapters/t3.js";
@@ -6,9 +7,10 @@ import { loadConfig, resolveAgentctlPaths } from "./config.js";
 import { AgentController } from "./controller.js";
 import { JsonLineLogger } from "./logging.js";
 import { NodeCommandRunner } from "./platform/process.js";
+import { spawnPowerShellHost, UiHost } from "./platform/ui-host.js";
 import { NativeWindowsPlatform } from "./platform/windows.js";
 import { SessionAggregator } from "./services/aggregator.js";
-import { t3ExecutablePath } from "./services/t3-auth.js";
+import { T3_PROCESS_NAME, t3ExecutablePath } from "./services/t3-auth.js";
 import { StateStore } from "./state.js";
 
 export async function createApplication(environment: NodeJS.ProcessEnv) {
@@ -16,7 +18,8 @@ export async function createApplication(environment: NodeJS.ProcessEnv) {
   const config = await loadConfig(paths, environment);
   const logger = new JsonLineLogger({ file: paths.logFile });
   const runner = new NodeCommandRunner();
-  const platform = new NativeWindowsPlatform(runner, undefined, logger);
+  const hostScript = fileURLToPath(new URL("../scripts/windows/t3-ui-host.ps1", import.meta.url));
+  const platform = new NativeWindowsPlatform(runner, new UiHost(spawnPowerShellHost(hostScript, T3_PROCESS_NAME), { logger }));
   const localAppData = environment.LOCALAPPDATA || `${environment.USERPROFILE || homedir()}\\AppData\\Local`;
   const adapter = new T3Adapter({
     client: new T3Client(),

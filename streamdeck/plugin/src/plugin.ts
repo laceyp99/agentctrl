@@ -12,7 +12,13 @@ import streamDeck, {
 import { requestBridge } from "./bridge.js";
 import type { ReasoningResult, SessionRecord, SessionsResult } from "./contracts.js";
 
-const POLL_INTERVAL_MS = 3_000;
+const SESSION_POLL_MS = 3_000;
+// A press marks its key as the open thread at once; polls that started before T3 caught up
+// must not move the marker back.
+const ACTIVE_HOLD_MS = 2_000;
+// Reading the composer is a cached lookup in the bridge's window helper, so the dial can follow
+// changes made in T3 itself almost immediately.
+const REASONING_POLL_MS = 1_000;
 
 interface TitleTarget {
   setTitle(title: string): Promise<void>;
@@ -25,6 +31,9 @@ interface FeedbackTarget {
 
 class SessionPoller {
   readonly #subscribers = new Map<number, Map<string, TitleTarget>>();
+  readonly #sessions = new Map<number, SessionRecord>();
+  #activeId: string | null = null;
+  #activeHeldUntil = 0;
   #timer: NodeJS.Timeout | null = null;
   #inFlight: Promise<void> | null = null;
 
@@ -32,7 +41,7 @@ class SessionPoller {
     const targets = this.#subscribers.get(slot) ?? new Map<string, TitleTarget>();
     targets.set(id, target);
     this.#subscribers.set(slot, targets);
-    if (!this.#timer) this.#timer = setInterval(() => void this.refresh(), POLL_INTERVAL_MS);
+    if (!this.#timer) this.#timer = setInterval(() => void this.refresh(), SESSION_POLL_MS);
     void this.refresh();
   }
 
@@ -44,6 +53,18 @@ class SessionPoller {
     }
   }
 
+  /** The session the key for this slot is showing, so a press opens exactly that thread. */
+  sessionFor(slot: number): SessionRecord | undefined {
+    return this.#sessions.get(slot);
+  }
+
+  /** Moves the open-thread marker to a pressed key before T3 has finished switching. */
+  async markActive(sessionId: string): Promise<void> {
+    this.#activeId = sessionId;
+    this.#activeHeldUntil = Date.now() + ACTIVE_HOLD_MS;
+    await this.#draw();
+  }
+
   refresh(): Promise<void> {
     if (this.#inFlight) return this.#inFlight;
     this.#inFlight = this.#update().finally(() => { this.#inFlight = null; });
@@ -53,29 +74,47 @@ class SessionPoller {
   async #update(): Promise<void> {
     try {
       const result = await requestBridge<SessionsResult>(["sessions", "--json"]);
-      for (const [slot, targets] of this.#subscribers) {
-        const entry = result.slots.find((candidate) => candidate.slot === slot);
-        const title = entry ? slotTitle(entry.session) : `${slot}\nEmpty`;
-        await Promise.all([...targets.values()].map((target) => target.setTitle(title)));
-      }
+      this.#sessions.clear();
+      for (const entry of result.slots) this.#sessions.set(entry.slot, entry.session);
+      if (Date.now() >= this.#activeHeldUntil) this.#activeId = result.activeSessionId;
+      await this.#draw();
     } catch {
+      this.#sessions.clear();
       await Promise.all([...this.#subscribers.values()].flatMap((targets) =>
         [...targets.values()].map((target) => target.setTitle("agentctl\nOffline")),
       ));
+    }
+  }
+
+  async #draw(): Promise<void> {
+    for (const [slot, targets] of this.#subscribers) {
+      const session = this.#sessions.get(slot);
+      const title = session ? slotTitle(session, session.id === this.#activeId) : `${slot}\nEmpty`;
+      await Promise.all([...targets.values()].map((target) => target.setTitle(title)));
     }
   }
 }
 
 const poller = new SessionPoller();
 
-class ReasoningPoller {
+/**
+ * Owns what the Reasoning dial shows. Turns draw the new level at once and T3 catches up behind
+ * them: only the latest level the user dialed to is sent, so a fast spin becomes one change.
+ */
+class ReasoningController {
   readonly #subscribers = new Map<string, FeedbackTarget>();
   #timer: NodeJS.Timeout | null = null;
-  #inFlight: Promise<void> | null = null;
+  #pollInFlight: Promise<void> | null = null;
+  /** The last state T3 confirmed. */
+  #confirmed: ReasoningResult | null = null;
+  /** A level the user dialed to that T3 has not confirmed yet. */
+  #target: string | null = null;
+  #applying = false;
+  #relativeQueue = Promise.resolve();
 
   subscribe(id: string, target: FeedbackTarget): void {
     this.#subscribers.set(id, target);
-    if (!this.#timer) this.#timer = setInterval(() => void this.refresh(), POLL_INTERVAL_MS);
+    if (!this.#timer) this.#timer = setInterval(() => void this.refresh(), REASONING_POLL_MS);
     void this.refresh();
   }
 
@@ -88,30 +127,112 @@ class ReasoningPoller {
   }
 
   refresh(): Promise<void> {
-    if (this.#inFlight) return this.#inFlight;
-    this.#inFlight = this.#update().finally(() => { this.#inFlight = null; });
-    return this.#inFlight;
+    if (this.#pollInFlight) return this.#pollInFlight;
+    this.#pollInFlight = this.#poll().finally(() => { this.#pollInFlight = null; });
+    return this.#pollInFlight;
   }
 
-  async show(result: ReasoningResult): Promise<void> {
-    await Promise.all([...this.#subscribers.values()].map((target) => (
-      target.setFeedback({ title: "Reasoning", value: reasoningValue(result) })
-    )));
+  rotate(ticks: number, target: FeedbackTarget): Promise<void> {
+    const levels = this.#confirmed?.levels;
+    const base = this.#target ?? this.#confirmed?.effective ?? null;
+    const index = levels && base ? levels.indexOf(base) : -1;
+    if (!levels || index < 0) {
+      // Until T3's picker has been opened for this model, the levels are unknown: step once
+      // through the bridge, which also teaches the dial the model's levels.
+      return this.#relative(ticks > 0 ? "up" : "down", target);
+    }
+    return this.#dialTo(levels[Math.min(levels.length - 1, Math.max(0, index + ticks))]!, target);
   }
 
-  async #update(): Promise<void> {
+  press(target: FeedbackTarget): Promise<void> {
+    const fallback = this.#confirmed?.defaultLevel;
+    return fallback ? this.#dialTo(fallback, target) : this.#relative("press", target);
+  }
+
+  async #dialTo(level: string, target: FeedbackTarget): Promise<void> {
+    this.#target = level;
+    await this.#draw(level);
+    if (this.#applying) return;
+    this.#applying = true;
+    try {
+      while (this.#target !== null) {
+        const wanted: string = this.#target;
+        const result = await requestBridge<ReasoningResult>(["reasoning", "set", wanted]);
+        if (this.#target !== wanted) continue;
+        this.#target = null;
+        await this.#accept(result, target);
+      }
+    } catch {
+      this.#target = null;
+      await this.#fail(target);
+    } finally {
+      this.#applying = false;
+    }
+  }
+
+  #relative(operation: "up" | "down" | "press", target: FeedbackTarget): Promise<void> {
+    const queued = this.#relativeQueue.then(async () => {
+      try {
+        await this.#accept(await requestBridge<ReasoningResult>(["reasoning", operation]), target);
+      } catch {
+        await this.#fail(target);
+      }
+    });
+    this.#relativeQueue = queued;
+    return queued;
+  }
+
+  async #poll(): Promise<void> {
     try {
       const result = await requestBridge<ReasoningResult>(["reasoning", "get"]);
-      await this.show(result);
+      // A turn in progress owns the display until T3 confirms it.
+      if (this.#applying || this.#target !== null) return;
+      this.#confirmed = mergeLevels(result);
+      await this.#draw(this.#confirmed.display);
     } catch {
-      await Promise.all([...this.#subscribers.values()].map((target) => (
-        target.setFeedback({ title: "Reasoning", value: "Unknown" })
-      )));
+      if (this.#applying || this.#target !== null) return;
+      this.#confirmed = null;
+      await this.#draw("Unknown");
     }
+  }
+
+  async #accept(result: ReasoningResult, target: FeedbackTarget): Promise<void> {
+    this.#confirmed = mergeLevels(result);
+    await this.#draw(this.#confirmed.display);
+    if (result.outcome === "rejected") await target.showAlert();
+  }
+
+  async #fail(target: FeedbackTarget): Promise<void> {
+    this.#confirmed = null;
+    await this.#draw("Unknown");
+    await target.showAlert();
+  }
+
+  async #draw(level: string): Promise<void> {
+    const value = level === "Extra High" ? "XHigh" : level;
+    await Promise.all([...this.#subscribers.values()].map((target) => (
+      target.setFeedback({ title: "Reasoning", value })
+    )));
   }
 }
 
-const reasoningPoller = new ReasoningPoller();
+/**
+ * Levels per model, remembered for the life of the plugin. T3 only reveals them while its picker
+ * is open, so after one turn on a model every later turn can be drawn before T3 confirms it.
+ */
+const knownLevels = new Map<string, Pick<ReasoningResult, "levels" | "defaultLevel">>();
+
+function mergeLevels(next: ReasoningResult): ReasoningResult {
+  if (!next.model) return next;
+  if (next.levels) {
+    knownLevels.set(next.model, { levels: next.levels, defaultLevel: next.defaultLevel });
+    return next;
+  }
+  const known = knownLevels.get(next.model);
+  return known ? { ...next, ...known } : next;
+}
+
+const reasoning = new ReasoningController();
 
 abstract class SessionSlotAction extends SingletonAction {
   readonly #slot: number;
@@ -129,12 +250,20 @@ abstract class SessionSlotAction extends SingletonAction {
   }
 
   override async onKeyDown(event: KeyDownEvent): Promise<void> {
+    const session = poller.sessionFor(this.#slot);
+    if (!session) {
+      await event.action.showAlert();
+      return;
+    }
+    await poller.markActive(session.id);
     try {
-      await requestBridge(["session-slot", String(this.#slot), "open"]);
+      await requestBridge(["open-session", session.id]);
       await event.action.showOk();
     } catch {
       await event.action.showAlert();
     } finally {
+      // The opened thread may use another model, and its row may have moved.
+      void reasoning.refresh();
       void poller.refresh();
     }
   }
@@ -174,57 +303,31 @@ class OpenWorkspace extends CommandAction { readonly command = ["workspace", "op
 
 @action({ UUID: "com.patrick.agentctl.reasoning" })
 class ReasoningDial extends SingletonAction {
-  #operationQueue = Promise.resolve();
-
   override onWillAppear(event: WillAppearEvent): void {
     if (!event.action.isDial()) return;
-    reasoningPoller.subscribe(event.action.id, event.action);
+    reasoning.subscribe(event.action.id, event.action);
   }
 
   override onWillDisappear(event: WillDisappearEvent): void {
-    reasoningPoller.unsubscribe(event.action.id);
+    reasoning.unsubscribe(event.action.id);
   }
 
   override async onDialRotate(event: DialRotateEvent): Promise<void> {
-    const direction = event.payload.ticks > 0 ? "up" : "down";
-    const steps = Math.min(3, Math.max(1, Math.abs(event.payload.ticks)));
-    await this.#enqueue(event.action, direction, steps);
+    if (event.payload.ticks === 0) return;
+    await reasoning.rotate(event.payload.ticks, event.action);
   }
 
   override async onDialDown(event: DialDownEvent): Promise<void> {
-    await this.#enqueue(event.action, "press", 1);
-  }
-
-  async #enqueue(target: FeedbackTarget, operation: "up" | "down" | "press", steps: number): Promise<void> {
-    const queued = this.#operationQueue.then(() => this.#apply(target, operation, steps));
-    this.#operationQueue = queued.catch(() => undefined);
-    await queued;
-  }
-
-  async #apply(target: FeedbackTarget, operation: "up" | "down" | "press", steps: number): Promise<void> {
-    try {
-      let result: ReasoningResult | null = null;
-      for (let index = 0; index < steps; index += 1) {
-        result = await requestBridge<ReasoningResult>(["reasoning", operation]);
-      }
-      if (!result) return;
-      await reasoningPoller.show(result);
-      if (result.outcome === "rejected") await target.showAlert();
-    } catch {
-      await target.setFeedback({ title: "Reasoning", value: "Unknown" });
-      await target.showAlert();
-    }
+    await reasoning.press(event.action);
   }
 }
 
-function reasoningValue(result: ReasoningResult): string {
-  return result.effective === "Extra High" ? "XHigh" : result.display;
-}
-
-function slotTitle(session: SessionRecord): string {
+/** Line one: state mark and provider. Line two: project, with "●" when T3 is showing this thread. */
+function slotTitle(session: SessionRecord, active: boolean): string {
   const provider = compact(PROVIDER_LABELS[session.provider] ?? session.provider, 9);
-  const identifier = compact(session.project || session.title, 12);
-  return `${session.pinned ? "◆" : stateGlyph(session.state)} ${provider}\n${identifier}`;
+  const identifier = session.project || session.title;
+  const second = active ? `● ${compact(identifier, 10)}` : compact(identifier, 12);
+  return `${session.pinned ? "◆" : stateGlyph(session.state)} ${provider}\n${second}`;
 }
 
 const PROVIDER_LABELS: Record<string, string> = {
