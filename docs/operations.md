@@ -2,24 +2,23 @@
 
 ## Stream Deck+ layout
 
-Linking the plugin only makes its actions available in Stream Deck. Place them manually so the
-existing profile is preserved:
+Linking the plugin only makes its actions available in Stream Deck. Place them yourself, so the
+rest of your profile is preserved. This layout is a starting point; any key works:
+
+![A Stream Deck+ with four session keys on the top row, Focus, New, Folder, and Launch on the bottom row, and the reasoning gauge on the first dial's touch strip](images/deck.svg)
 
 | Position | Action |
 |---|---|
-| Key 1 | Session Slot 1 |
-| Key 2 | Session Slot 2 |
-| Key 3 | Session Slot 3 |
-| Key 4 | Session Slot 4 |
-| Key 5 | Existing dictation action, unchanged |
-| Key 6 | Focus T3 (or Launch T3) |
-| Key 7 | New Session |
-| Key 8 | Open Workspace |
+| Keys 1-4 | Session Slot 1 to 4 |
+| Key 5 | Focus T3 |
+| Key 6 | New Session |
+| Key 7 | Open Workspace |
+| Key 8 | Launch T3 |
 | Dial 1 | Reasoning |
 | Dials 2-4 | Unassigned |
 
-The plugin no longer has Focus Pi or Focus Claude actions. If they are still placed in your profile,
-Stream Deck shows them as missing; delete those keys.
+The images in this page are drawn by the plugin's own drawing code with made-up demo threads;
+`npm run docs:images` redraws them after the artwork changes.
 
 Session keys follow the first four thread cards in T3's sidebar and refresh every three seconds.
 Each key is drawn by the plugin on black: the card's project icon (top left) and provider icon (top
@@ -28,8 +27,12 @@ title. A long project name is cut to fit. A title that does not fit scrolls left
 seconds, scrolls to its end, holds again, and starts over. Stream Deck's own title settings do not
 apply to these keys.
 
+![Three frames of one key whose long title slides left: the start, partway, and the end](images/title-scroll.svg)
+
 A bar across a key's top edge shows the thread's state from a distance. A key shows one color, so
 when several apply, the one higher in this list wins:
+
+![Session keys with a red, yellow, tan, green, and blue top bar, an idle key with none, and the Empty and Offline faces](images/session-keys.svg)
 
 | Bar | Meaning |
 |---|---|
@@ -41,9 +44,12 @@ when several apply, the one higher in this list wins:
 | None | Idle |
 
 Failed and waiting beat tan because you may be looking at another app. Pinned threads have no color
-of their own; they fill the first slots.
+of their own; they fill the first slots. A slot with no thread shows **Empty**, and every key shows
+**Offline** while the plugin cannot reach the bridge.
 
 ## Controls
+
+![Each control: a session key, the Focus, New, Folder, and Launch keys, and the reasoning dial's touch strip](images/controls.svg)
 
 - A session key moves the tan bar to itself at once, opens its thread by clicking the matching card
   in T3's sidebar, then records it as the selected session. T3 shows the thread within about a
@@ -65,6 +71,8 @@ of their own; they fill the first slots.
   orange for High, red for Extra High and Max, and purple for Ultra and Ultrathink. A level still
   waiting for T3 is dimmed. For a model T3's caches do not list, until the dial has learned its
   levels, the needle uses T3's usual Low to Max span, with Ultra at the top.
+
+![The dial's touch strip in green at Medium, orange at High, red at Max, purple at Ultra, and dimmed while T3 catches up](images/reasoning-dial.svg)
 
 The Focus, Launch, New, and Folder (Open Workspace) keys are black with one accent color each, to
 match the session keys. Stream Deck reads the plugin's images and the dial layout when the

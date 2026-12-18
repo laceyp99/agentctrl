@@ -4,6 +4,10 @@
 active T3 threads on four keys, opens the one you press, opens its folder in VS Code, and turns the
 reasoning dial for whatever model the open thread uses (Codex, Claude, Pi, or any other T3 provider).
 
+![agentctrl on a Stream Deck+: four thread keys with colored status bars, four action keys, and the reasoning gauge](docs/images/deck.svg)
+
+Every control is pictured in [Operations](docs/operations.md).
+
 The bridge does the T3 work; the Stream Deck plugin is a thin named-pipe client:
 
 ```text
@@ -82,6 +86,10 @@ Stream Deck manifest.
 
 `npm.cmd run plugin:simulate` runs the real plugin against live T3 without the hardware. See
 [Testing without the hardware](docs/operations.md#testing-without-the-hardware).
+
+`npm.cmd run docs:images` redraws the pictures in `docs/images` with the plugin's drawing code
+(`streamdeck/plugin/src/drawing.ts`) and made-up demo threads. Run it after changing key or dial
+artwork.
 
 ## License
 
