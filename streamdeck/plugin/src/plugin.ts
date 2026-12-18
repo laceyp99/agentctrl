@@ -504,14 +504,14 @@ const UNREAD_ACCENT = "#34d399";
 const CARD_GLYPH = `<rect x="6" y="12" width="68" height="56" rx="10" fill="none" stroke="#a8a29e" stroke-width="6"/><path d="M20 32h28M20 48h40" stroke="#a8a29e" stroke-width="6" stroke-linecap="round"/>`;
 
 /**
- * A session key, 144 x 144 on black: an optional colored bar across the top edge, clear of the
- * key's rounded corners; below it the card's project icon top left (48 px) and provider icon top
- * right (34 px), centered on one line; then the two text lines. The text sits well above the bottom
+ * A session key, 144 x 144 on black: an optional colored bar along the whole top edge, which the
+ * key's rounded corners trim to its shape; below it the card's project icon top left (48 px) and
+ * provider icon top right (34 px), centered on one line; then the two text lines. The text sits well above the bottom
  * edge so it stays readable when the deck is seen from an angle.
  */
 function slotKeyImage(slot: SlotText, offset: number, icons: CardIcons | null, bar: string | null): string {
   const parts = ['<rect width="144" height="144" fill="#000"/>'];
-  if (bar) parts.push(`<rect x="20" y="1" width="104" height="6" rx="3" fill="${bar}"/>`);
+  if (bar) parts.push(`<rect width="144" height="6" fill="${bar}"/>`);
   parts.push(icons?.project
     ? `<image x="14" y="17" width="48" height="48" xlink:href="data:image/png;base64,${icons.project}"/>`
     : `<g transform="translate(14 17) scale(.6)">${CARD_GLYPH}</g>`);
