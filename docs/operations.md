@@ -43,7 +43,10 @@ title font in Stream Deck cuts off both ends again. The marks are:
   T3's sidebar, then records it as the selected session. T3 shows the thread within about a second.
   The `●` is the confirmation; a key only flashes an alert when the thread could not be opened.
 - Focus T3 brings the existing window forward; Launch T3 starts the app when it is not running.
-- New Session focuses T3 and sends `Ctrl+N`.
+- New Session focuses T3 and sends `Ctrl+Shift+N`, which starts a thread in the current project.
+  T3's `Ctrl+N` opens a project picker instead, and while any dialog like it is open T3 hides its
+  sidebar, so the session keys keep showing the last cards they read. Pressing a session key closes
+  the dialog first.
 - Open Workspace opens the last pressed session's worktree or project folder in VS Code, otherwise
   the top-ranked session's.
 - The Reasoning dial steps through the open thread's model levels and shows each new level at once;

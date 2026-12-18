@@ -65,7 +65,13 @@ orchestration:operate` explicitly. Revoked tokens return `401` with `session_rev
     ` · Fast`) with ExpandCollapse. Expanded, it contains a `Group` named `Reasoning` of
     `RadioButton`s (the default is named like `Medium Default`) and a `Fast Mode` group with
     `Standard` and `Fast`. Codex also lists a lowercase `persistent` entry, which agentctl skips.
-- `Ctrl+N` (`chat.new`) starts a new thread when the terminal does not have focus.
+- `Ctrl+N` (`chat.new`) opens a modal **Command palette** listing projects to start a thread in.
+  While it, or any dialog, is open, Chromium hides the rest of the window from UI Automation: the
+  sidebar reads as empty. `Ctrl+Shift+N` (`chat.newLocal`) starts a draft in the current project
+  without a dialog, and `Ctrl+Alt+N` (`chat.newWithoutProject`) starts one with no project. All
+  apply when the terminal does not have focus.
+- A new-thread draft also shows a `Run context: <backend>, <workspace>` button with ExpandCollapse,
+  shaped like the model picker; agentctl skips names with a `Label: ` prefix.
 - T3 has `composer.increaseEffort` and `composer.decreaseEffort` keybinding commands with no default
   keys. Using them would mean editing the user's `keybindings.json` and taking keyboard focus on every
   dial turn, so agentctl uses the picker instead.

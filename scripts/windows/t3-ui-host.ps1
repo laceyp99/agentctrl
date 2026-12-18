@@ -48,7 +48,8 @@ $ExpandPattern = [System.Windows.Automation.ExpandCollapsePattern]::Pattern
 $SelectionItemPattern = [System.Windows.Automation.SelectionItemPattern]::Pattern
 $InvokePattern = [System.Windows.Automation.InvokePattern]::Pattern
 $Collapsed = [System.Windows.Automation.ExpandCollapseState]::Collapsed
-$PickerName = '^.+, [A-Z][A-Za-z]*( [A-Z][A-Za-z]*)?(\s+[^A-Za-z0-9\s]\s+(Standard|Fast))?$'
+# New-thread drafts also show "Run context: <backend>, <workspace>", the same shape; a model name
+$PickerName = '^(?![^,]*: ).+, [A-Z][A-Za-z]*( [A-Z][A-Za-z]*)?(\s+[^A-Za-z0-9\s]\s+(Standard|Fast))?$'
 
 function New-Condition($Property, $Value) {
     New-Object System.Windows.Automation.PropertyCondition($Property, $Value)
@@ -67,6 +68,7 @@ $CardCache.TreeFilter = [System.Windows.Automation.Automation]::RawViewCondition
 foreach ($property in @($Automation::NameProperty, $Automation::ClassNameProperty, $Automation::ControlTypeProperty, $Automation::BoundingRectangleProperty)) {
     $CardCache.Add($property)
 }
+$DialogCondition = New-Condition $Automation::ControlTypeProperty $ControlType::Window
 $RowCache = New-Object System.Windows.Automation.CacheRequest
 $RowCache.Add($Automation::ClassNameProperty)
 $FastModeGroup = New-And (New-Condition $Automation::ControlTypeProperty $ControlType::Group) (New-Condition $Automation::NameProperty 'Fast Mode')
@@ -80,6 +82,8 @@ $script:sidebar = $null
 $script:levelsByModel = @{}
 # Key images per card, so most sidebar reads skip the window capture.
 $script:cardImages = @{}
+# The last cards read, shown again while a dialog hides the sidebar.
+$script:lastSidebar = $null
 $CardImageMaxAge = [TimeSpan]::FromSeconds(15)
 
 function Get-T3Window {
@@ -150,6 +154,11 @@ function Invoke-Open($Request) {
     if ($null -eq (Get-T3Window)) { return @{ opened = $false; reason = 'no-window' } }
     [void](Set-T3Foreground)
     $rows = Find-Rows $Request.title $Request.project
+    if ($rows.Count -eq 0 -and (Test-Dialog)) {
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+        for ($attempt = 0; $attempt -lt 30 -and (Test-Dialog); $attempt++) { Start-Sleep -Milliseconds 15 }
+        $rows = Find-Rows $Request.title $Request.project
+    }
     $expanded = @()
     if ($rows.Count -eq 0) {
         # Collapsed groups such as "Working 2" hide their rows; the large "Settled" group is skipped.
@@ -294,6 +303,12 @@ function New-KeyImage($Shot, $Card, $Visible) {
 # The open card has a lighter background, so it gets its own image.
 function Get-CardKey($Card) { return "$($Card.name)|$($Card.texts[2].Name)|$($Card.active)" }
 
+# Any dialog, such as the project picker Ctrl+N opens, hides the rest of the window from UI
+# Automation until it closes.
+function Test-Dialog {
+    return $null -ne $script:window.FindFirst($Scope::Descendants, $DialogCondition)
+}
+
 # Renders the window, covered or not; a minimized window has nothing to render.
 function Get-WindowShot {
     if ([AgentctlUi]::IsIconic($script:handle)) { return $null }
@@ -344,6 +359,8 @@ function Invoke-Sidebar($Request) {
         }
     }
 
+    if ($cards.Count -eq 0 -and $null -ne $script:lastSidebar -and (Test-Dialog)) { return $script:lastSidebar }
+
     $result = foreach ($card in $cards) {
         $project = $card.texts[0].Name
         $title = $card.texts[1].Name
@@ -363,7 +380,9 @@ function Invoke-Sidebar($Request) {
             image = if ($null -ne $image -and $Request.images) { $image.data } else { $null }
         }
     }
-    return [ordered]@{ cards = @($result) }
+    $sidebar = [ordered]@{ cards = @($result) }
+    if ($cards.Count -gt 0) { $script:lastSidebar = $sidebar }
+    return $sidebar
 }
 
 function Invoke-ReadReasoning {

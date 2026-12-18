@@ -22,6 +22,10 @@ status word on the card, which sets its state mark:
 Each key's image is cropped from its card: the project icon at the top left, the provider icon at
 the top right. The open thread's card has a lighter background, and so does its key.
 
+While a dialog is open, such as the project picker T3's `Ctrl+N` shows, T3 hides the rest of its
+window from UI Automation. The keys then keep the last cards they read, and a session key press
+closes the dialog with `Esc` before it opens the thread.
+
 ### Without a T3 window
 
 When the sidebar cannot be read, for example while T3 has no window, the keys fall back to this

@@ -83,10 +83,12 @@ export class T3Adapter {
   }
 
   async newSession(): Promise<ActionResult> {
-    if (!await this.#platform.focusT3("^n")) {
+    // Ctrl+Shift+N (T3's chat.newLocal) starts a thread in the current project. Ctrl+N opens a
+    // project picker instead, which hides the sidebar the keys are read from until it closes.
+    if (!await this.#platform.focusT3("^+n")) {
       throw new AgentctlError("UNAVAILABLE", "T3 Code does not have a focusable window.");
     }
-    return { action: "new", message: "Opened a new T3 thread with Ctrl+N.", verified: false };
+    return { action: "new", message: "Started a new T3 thread in the current project with Ctrl+Shift+N.", verified: false };
   }
 
   /** Clicks the thread's sidebar row, which T3 names "<title>, <project>". */
