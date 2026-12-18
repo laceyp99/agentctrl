@@ -2,6 +2,7 @@
   "name": "agentctrl",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Local Stream Deck bridge for T3 Code",
   "type": "module",
   "bin": {

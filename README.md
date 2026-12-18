@@ -82,3 +82,7 @@ Stream Deck manifest.
 
 `npm.cmd run plugin:simulate` runs the real plugin against live T3 without the hardware. See
 [Testing without the hardware](docs/operations.md#testing-without-the-hardware).
+
+## License
+
+MIT; see [LICENSE](LICENSE).
