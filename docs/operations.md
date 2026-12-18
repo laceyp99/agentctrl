@@ -67,10 +67,12 @@ of their own; they fill the first slots. A slot with no thread shows **Empty**, 
 - The dial's touch strip shows the model, the level, and an arc gauge whose needle points at the
   level's place among the model's levels. The gauge is green for light levels (Low, Medium),
   orange for High, red for Extra High and Max, and purple for Ultra and Ultrathink. A level still
-  waiting for T3 is dimmed. For a model T3's caches do not list, until the dial has learned its
-  levels, the needle uses T3's usual Low to Max span, with Ultra at the top.
+  waiting for T3 is dimmed. On T3 pages without a message box, such as Usage, Issues, PRs, and
+  Settings, the whole strip dims and keeps the last model and level until the chat is back. For a
+  model T3's caches do not list, until the dial has learned its levels, the needle uses T3's usual
+  Low to Max span, with Ultra at the top.
 
-![The dial's touch strip in green at Medium, orange at High, red at Max, purple at Ultra, and dimmed while T3 catches up](images/reasoning-dial.svg)
+![The dial's touch strip in green at Medium, orange at High, red at Max, purple at Ultra, with the level dimmed while T3 catches up, and fully dimmed while T3 shows no chat](images/reasoning-dial.svg)
 
 The Focus, Launch, and New keys are black with one accent color each, to
 match the session keys. Stream Deck reads the plugin's images and the dial layout when the
@@ -113,7 +115,8 @@ agentctrl.cmd sessions --json
   `doctor`'s `serverVersion` and `protocol` with [discovery](discovery.md).
 - **A key alerts with `not-in-sidebar`:** the thread is settled, or the T3 window is showing a
   different backend.
-- **The dial shows `Unknown`:** no T3 window with a composer is open.
+- **The dial shows `Offline`:** the plugin could not reach the bridge. The dial shows a dimmed
+  `–` when no T3 page with a message box has been open since the plugin started.
 
 The bridge exits when its compiled CLI changes; the next plugin request starts the new build.
 

@@ -192,7 +192,7 @@ class ReasoningController {
   readonly #subscribers = new Map<string, FeedbackTarget>();
   #timer: NodeJS.Timeout | null = null;
   #pollInFlight: Promise<void> | null = null;
-  /** The last state T3 confirmed. */
+  /** The last state T3 confirmed. Kept while T3 shows a page without a composer, such as Settings. */
   #confirmed: ReasoningResult | null = null;
   /** A level the user dialed to that T3 has not confirmed yet. */
   #target: string | null = null;
@@ -238,7 +238,7 @@ class ReasoningController {
 
   async #dialTo(level: string, target: FeedbackTarget): Promise<void> {
     this.#target = level;
-    await this.#draw(level, true);
+    await this.#draw(level, "pending");
     if (this.#applying) return;
     this.#applying = true;
     try {
@@ -274,36 +274,45 @@ class ReasoningController {
       const result = await requestBridge<ReasoningResult>(["reasoning", "get"]);
       // A turn in progress owns the display until T3 confirms it.
       if (this.#applying || this.#target !== null) return;
-      this.#confirmed = mergeLevels(result);
-      await this.#draw(this.#confirmed.display);
+      await this.#show(result);
     } catch {
       if (this.#applying || this.#target !== null) return;
       this.#confirmed = null;
-      await this.#draw("Unknown");
+      await this.#draw("Offline");
     }
   }
 
   async #accept(result: ReasoningResult, target: FeedbackTarget): Promise<void> {
+    await this.#show(result);
+    if (result.outcome === "rejected") await target.showAlert();
+  }
+
+  /** With no composer in view, the last confirmed level stays up, dimmed, until the composer returns. */
+  async #show(result: ReasoningResult): Promise<void> {
+    if (result.model === null) {
+      await this.#draw(this.#confirmed?.display ?? "–", "stale");
+      return;
+    }
     this.#confirmed = mergeLevels(result);
     await this.#draw(this.#confirmed.display);
-    if (result.outcome === "rejected") await target.showAlert();
   }
 
   async #fail(target: FeedbackTarget): Promise<void> {
     this.#confirmed = null;
-    await this.#draw("Unknown");
+    await this.#draw("Offline");
     await target.showAlert();
   }
 
-  /** `pending` dims a level the user dialed to until T3 confirms it. */
-  async #draw(level: string, pending = false): Promise<void> {
+  /** `pending` dims a level the user dialed to until T3 confirms it; `stale` dims the whole strip. */
+  async #draw(level: string, dim?: "pending" | "stale"): Promise<void> {
     const levels = this.#confirmed?.levels ?? null;
     const index = levels ? levels.indexOf(level) : -1;
     const position = levels && index >= 0 ? index / Math.max(1, levels.length - 1) : estimatedPosition(level);
+    const opacity = dim ? (0.5 as const) : (1 as const);
     const payload = {
-      gauge: gaugeImage(position, levelColor(level), pending),
-      model: this.#confirmed?.model ?? "Reasoning",
-      value: { value: level === "Extra High" ? "XHigh" : level, opacity: pending ? (0.5 as const) : (1 as const) },
+      gauge: gaugeImage(position, levelColor(level), dim !== undefined),
+      model: { value: this.#confirmed?.model ?? "Reasoning", opacity: dim === "stale" ? opacity : (1 as const) },
+      value: { value: level === "Extra High" ? "XHigh" : level, opacity },
     };
     await Promise.all([...this.#subscribers.values()].map((target) => target.setFeedback(payload)));
   }

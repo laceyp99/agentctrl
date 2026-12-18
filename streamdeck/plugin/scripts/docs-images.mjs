@@ -49,7 +49,7 @@ function sessionKey({ project, title, state, active = false, unread = false, ico
 }
 
 /** One dial strip segment (200 x 100) drawn from the plugin's layout and the feedback the plugin sends. */
-function dialStrip(model, level, levels, pending = false) {
+function dialStrip(model, level, levels, dim) {
   const layout = JSON.parse(readFileSync(new URL("layouts/reasoning.json", PLUGIN), "utf8"));
   const item = (k) => layout.items.find((entry) => entry.key === k);
   const index = levels.indexOf(level);
@@ -59,10 +59,10 @@ function dialStrip(model, level, levels, pending = false) {
     const { rect: [x, y, , h], font, color } = item(k);
     return `<text x="${x}" y="${(y + h / 2 + font.size * 0.36).toFixed(1)}" ${FONT} font-size="${font.size}" font-weight="${font.weight}" fill="${color}" opacity="${opacity}">${value}</text>`;
   };
-  const gauge = nested(gaugeImage(position, levelColor(level), pending));
+  const gauge = nested(gaugeImage(position, levelColor(level), dim !== undefined));
   return `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><rect width="200" height="100" fill="#000"/>`
     + `<g transform="translate(${gx} ${gy})">${gauge}</g>`
-    + text("model", model) + text("value", level === "Extra High" ? "XHigh" : level, pending ? 0.5 : 1) + `</svg>`;
+    + text("model", model, dim === "stale" ? 0.5 : 1) + text("value", level === "Extra High" ? "XHigh" : level, dim ? 0.5 : 1) + `</svg>`;
 }
 
 function knob(cx, cy) {
@@ -164,14 +164,15 @@ const images = {};
   images["title-scroll.svg"] = document(30 + 3 * 230 + 10, 250, body);
 }
 
-// The dial strip at each gauge color, and while a turn waits for T3.
+// The dial strip at each gauge color, while a turn waits for T3, and while T3 shows no composer.
 {
   const strips = [
     [dialStrip("Claude Opus 5.5", "Medium", CLAUDE_LEVELS), "Green", "Low and Medium"],
     [dialStrip("Claude Opus 5.5", "High", CLAUDE_LEVELS), "Orange", "High"],
     [dialStrip("GPT-6.3", "Max", GPT_LEVELS), "Red", "Extra High and Max"],
     [dialStrip("GPT-6.3", "Ultra", GPT_LEVELS), "Purple", "Ultra and Ultrathink"],
-    [dialStrip("GPT-6.3", "High", GPT_LEVELS, true), "Dimmed", "Turned; T3 not caught up yet"],
+    [dialStrip("GPT-6.3", "High", GPT_LEVELS, "pending"), "Dimmed level", "Turned; T3 not caught up yet"],
+    [dialStrip("Claude Opus 5.5", "High", CLAUDE_LEVELS, "stale"), "All dimmed", "No chat open in T3, such as Settings"],
   ];
   let body = "";
   strips.forEach(([strip, label, note], i) => {
