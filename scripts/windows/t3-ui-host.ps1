@@ -328,15 +328,18 @@ function New-CardIcons($Shot, $Card, $Visible) {
     $backend = $Card.texts[2].BoundingRectangle
     $projectSource = New-Object System.Drawing.Rectangle ([int]($Card.rect.X + 22 * $scale - $box / 2 - $Shot.left)), ([int]($project.Y + $project.Height / 2 - $box / 2 - $Shot.top)), $box, $box
     $providerSource = New-Object System.Drawing.Rectangle ([int]($Card.rect.Right - 22 * $scale - $box / 2 - $Shot.left)), ([int]($backend.Y + $backend.Height / 2 - $box / 2 - $Shot.top)), $box, $box
-    # A card scrolled out of the list, or under the sidebar's footer, would crop something else.
+    # A card partly scrolled under the sidebar's header or footer would crop something else, so
+    # each icon is cut only when it is fully on screen; the bridge remembers project icons.
     $top = [Math]::Max(0, $Visible.Top - $Shot.top)
     $bottom = [Math]::Min($Shot.bitmap.Height, $Visible.Bottom - $Shot.top)
-    foreach ($source in @($projectSource, $providerSource)) {
-        if ($source.X -lt 0 -or $source.Right -gt $Shot.bitmap.Width -or $source.Y -lt $top -or $source.Bottom -gt $bottom) { return $null }
+    $crop = {
+        param($Source, $Size)
+        if ($Source.X -lt 0 -or $Source.Right -gt $Shot.bitmap.Width -or $Source.Y -lt $top -or $Source.Bottom -gt $bottom) { return $null }
+        return [AgentctlIcons]::Crop($Shot.bitmap, $Source, $Size)
     }
     return @{
-        project = [AgentctlIcons]::Crop($Shot.bitmap, $projectSource, 52)
-        provider = [AgentctlIcons]::Crop($Shot.bitmap, $providerSource, 34)
+        project = & $crop $projectSource 52
+        provider = & $crop $providerSource 34
     }
 }
 

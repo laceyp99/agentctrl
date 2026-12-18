@@ -8,6 +8,7 @@ import type { T3Adapter } from "../adapters/t3.js";
 import type { Logger } from "../logging.js";
 import type { WindowsPlatform } from "../platform/windows.js";
 import type { ControllerState, StateStore } from "../state.js";
+import { ProjectIconMemory } from "./project-icons.js";
 
 const SLOT_CACHE_MAX_AGE_MS = 5_000;
 
@@ -41,6 +42,7 @@ export class SessionAggregator {
   readonly #config: AgentctlConfig;
   readonly #paths: AgentctlPaths;
   readonly #logger: Logger;
+  readonly #projectIcons: ProjectIconMemory;
   #lastResult: { readonly value: AggregatedSessions; readonly completedAt: number } | null = null;
   #refreshInFlight: Promise<AggregatedSessions> | null = null;
 
@@ -58,6 +60,7 @@ export class SessionAggregator {
     this.#config = options.config;
     this.#paths = options.paths;
     this.#logger = options.logger;
+    this.#projectIcons = new ProjectIconMemory(options.paths.iconDir, options.logger);
   }
 
   async refresh(now = new Date()): Promise<AggregatedSessions> {
@@ -89,12 +92,12 @@ export class SessionAggregator {
     ]);
     const ranked = rankSessions(sessions, { previousSlotIds: previousState.slotIds });
     const slots: SlotEntry[] = cards
-      ? cards.map((card) => ({
+      ? await Promise.all(cards.map(async (card) => ({
         session: sessionFromCard(card, ranked),
-        projectIcon: card.projectIcon,
+        projectIcon: await this.#projectIcons.iconFor(card),
         providerIcon: card.providerIcon,
         unread: cardIsUnread(card),
-      }))
+      })))
       : ranked.slice(0, SESSION_SLOT_COUNT).map((session) => ({ session, projectIcon: null, providerIcon: null, unread: false }));
     const remote = slots.map((entry) => entry.session).filter((session) => !ranked.some((known) => known.id === session.id));
     const activeIndex = cards?.findIndex((card) => card.active) ?? -1;

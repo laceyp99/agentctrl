@@ -10,6 +10,8 @@ export interface AgentctlPaths {
   readonly stateFile: string;
   readonly logFile: string;
   readonly secretFile: string;
+  /** The last project icon seen for each project; see ProjectIconMemory. */
+  readonly iconDir: string;
 }
 
 export interface AgentctlConfig {
@@ -31,6 +33,7 @@ export function resolveAgentctlPaths(dataDir = defaultDataDirectory()): Agentctl
     stateFile: join(absolute, "state.json"),
     logFile: join(absolute, "agentctl.log"),
     secretFile: join(absolute, "secrets.json"),
+    iconDir: join(absolute, "icons"),
   };
 }
 

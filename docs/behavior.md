@@ -86,9 +86,11 @@ milliseconds, reading the sidebar cards a few dozen, and actions are limited by 
 UI Automation does not expose the icons on a card, so the helper renders T3's window into an image
 (this works while other windows cover T3, not while it is minimized), crops each icon from its
 place on the card, and makes the card's background transparent. It keeps each card's icons for 15
-seconds, so most sidebar reads skip the capture. A card scrolled out of the list or hidden under the
-sidebar's footer gets no icons. A request that gets no answer within
-eight seconds stops the helper, and the next request starts a fresh one.
+seconds, so most sidebar reads skip the capture. An icon is cut only while it is fully on screen,
+so a card partly scrolled under the sidebar's header or footer can come back without one. The
+bridge saves the last project icon seen for each project and backend in `%LOCALAPPDATA%\agentctl\icons`
+and shows it on such a card, also after a restart; a fresh capture replaces it. A request that gets
+no answer within eight seconds stops the helper, and the next request starts a fresh one.
 
 ## Reasoning dial
 

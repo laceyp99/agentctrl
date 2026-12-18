@@ -113,7 +113,9 @@ agentctl.cmd sessions --json
 The bridge exits when its compiled CLI changes; the next plugin request starts the new build.
 
 Local files live under `%LOCALAPPDATA%\agentctl`. `secrets.json` holds the T3 token; do not share
-it. `agentctl.log` records operational metadata only, never prompt text or token values.
+it. `agentctl.log` records operational metadata only, never prompt text or token values. `icons`
+holds the last project icon seen for each project; deleting it is safe, and the keys fill it again
+as the icons show in T3's sidebar.
 
 ## Testing without the hardware
 
