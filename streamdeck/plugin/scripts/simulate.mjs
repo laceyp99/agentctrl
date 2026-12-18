@@ -172,7 +172,13 @@ function handleMessage(message, names, onRegister) {
       const extension = header.includes("svg") ? "svg" : "png";
       if (bytes && extension === "svg") {
         // Session keys draw their text into the image; show it like a title.
-        const lines = [...bytes.toString("utf8").matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => unescapeXml(match[1]));
+        // A scrolling title is drawn before its state mark (so the mark stays on top); each line
+        // lists its pieces shortest first, which puts the one-character mark before the title.
+        const pieces = new Map();
+        for (const match of bytes.toString("utf8").matchAll(/<text[^>]* y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)) {
+          pieces.set(match[1], [...(pieces.get(match[1]) ?? []), unescapeXml(match[2])]);
+        }
+        const lines = [...pieces.values()].map((parts) => parts.sort((a, b) => a.length - b.length).join(" "));
         const title = lines.join("\n");
         if (lines.length > 0 && title.includes("Offline")) fail(`${name} shows Offline (the plugin could not reach the bridge)`);
         const icons = (bytes.toString("utf8").match(/<image /g) ?? []).length;

@@ -25,8 +25,9 @@ Session keys follow the first four thread cards in T3's sidebar and refresh ever
 Each key is drawn by the plugin on black: the card's project icon (top left) and provider icon (top
 right), then two lines of text raised off the bottom edge. The first line is the project name, with
 `●` in front when T3 is showing that thread; the second line is a state mark and the thread's
-title. Long lines are cut to fit the key. Stream Deck's own title settings do not apply to these
-keys.
+title. A long project name is cut to fit. A title that does not fit scrolls left behind its state
+mark: it holds for two seconds, scrolls to its end, holds again, and starts over. Stream Deck's own
+title settings do not apply to these keys.
 
 A bar across a key's top edge stands out from a distance:
 

@@ -19,6 +19,12 @@ const ACTIVE_HOLD_MS = 2_000;
 // Reading the composer is a cached lookup in the bridge's window helper, so the dial can follow
 // changes made in T3 itself almost immediately.
 const REASONING_POLL_MS = 1_000;
+// Titles too long for a key scroll left, redrawn every frame, holding at the start and the end so
+// each end can be read.
+const SCROLL_FRAME_MS = 100;
+const SCROLL_PX_PER_S = 60;
+const SCROLL_HOLD_START_MS = 2_000;
+const SCROLL_HOLD_END_MS = 1_500;
 
 interface KeyTarget {
   setTitle(title: string): Promise<void>;
@@ -49,6 +55,11 @@ class SessionPoller {
   #activeHeldUntil = 0;
   #timer: NodeJS.Timeout | null = null;
   #inFlight: Promise<void> | null = null;
+  /** When each slot's current long title started scrolling, so a new title starts from its beginning. */
+  readonly #scrollSince = new Map<number, { readonly line: string; readonly at: number }>();
+  /** Redraws scrolling titles; runs only while a key has a title that does not fit. */
+  #frameTimer: NodeJS.Timeout | null = null;
+  #framing = false;
 
   subscribe(slot: number, id: string, target: KeyTarget): void {
     const targets = this.#subscribers.get(slot) ?? new Map<string, KeyTarget>();
@@ -66,6 +77,7 @@ class SessionPoller {
     if ([...this.#subscribers.values()].every((targets) => targets.size === 0) && this.#timer) {
       clearInterval(this.#timer);
       this.#timer = null;
+      this.#setScrolling(false);
     }
   }
 
@@ -110,16 +122,48 @@ class SessionPoller {
   }
 
   async #draw(): Promise<void> {
+    const now = Date.now();
+    let scrolling = false;
     for (const [slot, targets] of this.#subscribers) {
+      if (targets.size === 0) continue;
       const session = this.#sessions.get(slot);
       const active = session !== undefined && session.id === this.#activeId;
-      const lines = this.#offline ? ["agentctl", "Offline"] as const
-        : session ? slotLines(session, active)
-        : [`Slot ${slot}`, "Empty"] as const;
+      const text: SlotText = this.#offline ? { top: "agentctl", mark: "", title: "Offline" }
+        : session ? slotText(session, active)
+        : { top: `Slot ${slot}`, mark: "", title: "Empty" };
+      const distance = scrollDistance(text);
+      let offset = 0;
+      if (distance > 0) {
+        scrolling = true;
+        const line = `${text.mark} ${text.title}`;
+        let since = this.#scrollSince.get(slot);
+        if (since?.line !== line) {
+          since = { line, at: now };
+          this.#scrollSince.set(slot, since);
+        }
+        offset = scrollOffset(distance, now - since.at);
+      } else {
+        this.#scrollSince.delete(slot);
+      }
       // Opening a thread marks it read, so the open-thread bar wins.
       const bar = active ? ACTIVE_ACCENT : session && this.#unread.has(slot) ? UNREAD_ACCENT : null;
-      const image = slotKeyImage(lines, this.#icons.get(slot) ?? null, bar);
+      const image = slotKeyImage(text, offset, this.#icons.get(slot) ?? null, bar);
       await Promise.all([...targets].map(([id, target]) => this.#drawImage(id, target, image)));
+    }
+    this.#setScrolling(scrolling);
+  }
+
+  #setScrolling(on: boolean): void {
+    if (on && !this.#frameTimer) {
+      this.#frameTimer = setInterval(() => {
+        // A slow frame is skipped rather than queued behind.
+        if (this.#framing) return;
+        this.#framing = true;
+        void this.#draw().finally(() => { this.#framing = false; });
+      }, SCROLL_FRAME_MS);
+    } else if (!on && this.#frameTimer) {
+      clearInterval(this.#frameTimer);
+      this.#frameTimer = null;
     }
   }
 
@@ -411,14 +455,45 @@ class ReasoningDial extends SingletonAction {
   }
 }
 
-/** Line one: project, with "●" when T3 is showing this thread. Line two: state mark and title. */
-function slotLines(session: SessionRecord, active: boolean): readonly [string, string] {
+interface SlotText {
+  /** Line one: the project, with "●" when T3 is showing this thread, cut to fit. */
+  readonly top: string;
+  /** Line two starts with the state mark ("" on keys without a thread) ... */
+  readonly mark: string;
+  /** ... followed by the title in full, which scrolls when it does not fit. */
+  readonly title: string;
+}
+
+function slotText(session: SessionRecord, active: boolean): SlotText {
   // "owner/repo" projects keep the repository name; the icon already says which project it is.
   const project = session.project.slice(session.project.lastIndexOf("/") + 1);
-  return [
-    fitLine(active ? `● ${project}` : project),
-    fitLine(`${session.pinned ? "◆" : stateGlyph(session.state)} ${session.title}`),
-  ];
+  return {
+    top: fitLine(active ? `● ${project}` : project),
+    mark: session.pinned ? "◆" : stateGlyph(session.state),
+    title: session.title.replace(/\s+/g, " ").trim(),
+  };
+}
+
+function bottomLine(text: SlotText): string {
+  return text.mark ? `${text.mark} ${text.title}` : text.title;
+}
+
+/** Where a scrolling title starts: after the mark, which stays put. */
+function titleLeft(text: SlotText): number {
+  return TEXT_MARGIN_PX + (text.mark ? textPx(`${text.mark} `) : 0);
+}
+
+/** How far the title must move for its end to show; 0 when line two fits. */
+function scrollDistance(text: SlotText): number {
+  if (fitLine(bottomLine(text)) === bottomLine(text)) return 0;
+  return Math.ceil(titleLeft(text) + textPx(text.title) - (KEY_PX - TEXT_MARGIN_PX));
+}
+
+/** The title's offset at a moment in its cycle: hold, scroll to the end, hold, start over. */
+function scrollOffset(distance: number, elapsedMs: number): number {
+  const travelMs = (distance / SCROLL_PX_PER_S) * 1000;
+  const moment = elapsedMs % (SCROLL_HOLD_START_MS + travelMs + SCROLL_HOLD_END_MS);
+  return Math.round(Math.min(distance, Math.max(0, ((moment - SCROLL_HOLD_START_MS) * SCROLL_PX_PER_S) / 1000)));
 }
 
 // T3's accent on the open thread's card, drawn on the open thread's key too.
@@ -434,16 +509,29 @@ const CARD_GLYPH = `<rect x="6" y="12" width="68" height="56" rx="10" fill="none
  * right (34 px), centered on one line; then the two text lines. The text sits well above the bottom
  * edge so it stays readable when the deck is seen from an angle.
  */
-function slotKeyImage(lines: readonly [string, string], icons: CardIcons | null, bar: string | null): string {
+function slotKeyImage(slot: SlotText, offset: number, icons: CardIcons | null, bar: string | null): string {
   const parts = ['<rect width="144" height="144" fill="#000"/>'];
   if (bar) parts.push(`<rect x="20" y="1" width="104" height="6" rx="3" fill="${bar}"/>`);
   parts.push(icons?.project
     ? `<image x="14" y="17" width="48" height="48" xlink:href="data:image/png;base64,${icons.project}"/>`
     : `<g transform="translate(14 17) scale(.6)">${CARD_GLYPH}</g>`);
   if (icons?.provider) parts.push(`<image x="96" y="24" width="34" height="34" xlink:href="data:image/png;base64,${icons.provider}"/>`);
-  const text = (y: number, color: string, value: string) =>
-    `<text x="72" y="${y}" text-anchor="middle" font-family="Arial, sans-serif" font-weight="bold" font-size="${KEY_FONT_PX}" fill="${color}">${escapeXml(value)}</text>`;
-  parts.push(text(93, "#d6d3d1", lines[0]), text(121, "#ffffff", lines[1]));
+  const text = (x: number, y: number, anchor: "middle" | "start", color: string, value: string) =>
+    `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="Arial, sans-serif" font-weight="bold" font-size="${KEY_FONT_PX}" fill="${color}">${escapeXml(value)}</text>`;
+  parts.push(text(72, 93, "middle", "#d6d3d1", slot.top));
+  if (scrollDistance(slot) === 0) {
+    parts.push(text(72, 121, "middle", "#ffffff", bottomLine(slot)));
+  } else {
+    // The title slides under black edges, which stand in for a clip path that Stream Deck's SVG
+    // renderer may not support; the mark is drawn last so it stays on top.
+    const left = titleLeft(slot);
+    parts.push(
+      text(Math.round(left - offset), 121, "start", "#ffffff", slot.title),
+      `<rect x="0" y="100" width="${left.toFixed(1)}" height="32" fill="#000"/>`,
+      `<rect x="${KEY_PX - TEXT_MARGIN_PX}" y="100" width="${TEXT_MARGIN_PX}" height="32" fill="#000"/>`,
+    );
+    if (slot.mark) parts.push(text(TEXT_MARGIN_PX, 121, "start", "#ffffff", slot.mark));
+  }
   const document = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144">${parts.join("")}</svg>`;
   return `data:image/svg+xml;base64,${Buffer.from(document).toString("base64")}`;
 }
@@ -457,6 +545,10 @@ function escapeXml(value: string): string {
 // and bold runs about 10% wider than the regular widths below, so 4.7 em leaves a margin.
 const KEY_FONT_PX = 24;
 const LINE_WIDTH_EM = 4.7;
+const KEY_PX = 144;
+const TEXT_MARGIN_PX = 8;
+// Bold Arial runs about 10% wider than the regular widths below.
+const BOLD_SCALE = 1.1;
 // Arial advance widths in thousandths of an em for printable ASCII, space through "~".
 const ASCII_WIDTHS = [
   278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
@@ -474,6 +566,13 @@ function charWidth(character: string): number {
   if (character === "×") return 584;
   // Marks such as ● ◆ ✓ ▶ come from a symbol font and run wide; so do most other scripts.
   return 900;
+}
+
+/** A line's drawn width in key pixels, from the Arial widths. */
+function textPx(value: string): number {
+  let width = 0;
+  for (const character of value) width += charWidth(character);
+  return (width / 1000) * KEY_FONT_PX * BOLD_SCALE;
 }
 
 function fitLine(value: string): string {
