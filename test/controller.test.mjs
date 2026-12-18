@@ -73,6 +73,16 @@ test("slots follow T3's sidebar, including threads on a remote backend", async (
   });
 });
 
+test("a slot is unread only while T3's card says Completed", async () => {
+  const seen = session({ id: "seen", state: "completed", title: "Seen result" });
+  const unseen = session({ id: "unseen", state: "completed", title: "New result" });
+  const cards = [card({ title: "Seen result" }), card({ title: "New result", status: "Completed" })];
+  await withController([seen, unseen], cards, async ({ dispatch }) => {
+    const listed = await dispatch("sessions");
+    assert.deepEqual(listed.slots.map((slot) => slot.unread), [false, true]);
+  });
+});
+
 test("without a T3 window the slots rank this PC's threads by what needs attention", async () => {
   const waiting = session({ id: "waiting", state: "waiting", workspaceRoot: "C:\\waiting" });
   const running = session({ id: "running", state: "running", workspaceRoot: "C:\\running" });

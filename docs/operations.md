@@ -24,9 +24,17 @@ Stream Deck shows them as missing; delete those keys.
 Session keys follow the first four thread cards in T3's sidebar and refresh every three seconds.
 Each key is drawn by the plugin on black: the card's project icon (top left) and provider icon (top
 right), then two lines of text raised off the bottom edge. The first line is the project name, with
-`●` in front when T3 is showing that thread, whose key also gets T3's accent bar on its left edge;
-the second line is a state mark and the thread's title. Long lines are cut to fit the key. Stream
-Deck's own title settings do not apply to these keys. The marks are:
+`●` in front when T3 is showing that thread; the second line is a state mark and the thread's
+title. Long lines are cut to fit the key. Stream Deck's own title settings do not apply to these
+keys.
+
+A bar across a key's top edge stands out from a distance:
+
+- **Tan:** T3 is showing this thread.
+- **Green:** the thread finished a run you have not opened yet, the same rule as the green
+  Completed label on its T3 card. Opening the thread clears it.
+
+The marks are:
 
 | Mark | Meaning |
 |---|---|

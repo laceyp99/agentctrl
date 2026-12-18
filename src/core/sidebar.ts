@@ -41,6 +41,14 @@ const CARD_STATES: Readonly<Record<string, CardState>> = {
 const IDLE: CardState = { state: "idle", reason: null, actionable: false };
 
 /**
+ * T3 labels a card Completed only while its latest run finished after the thread was last
+ * opened, so the label means the result has not been seen yet.
+ */
+export function cardIsUnread(card: Pick<SidebarCard, "status">): boolean {
+  return /^(completed|done)$/i.test(card.status ?? "");
+}
+
+/**
  * The session a card stands for. Threads on this PC's T3 server come back with everything the
  * server knows. Threads on a remote backend are only known from the card, so they have no
  * provider or folder and an id made from what the card shows.

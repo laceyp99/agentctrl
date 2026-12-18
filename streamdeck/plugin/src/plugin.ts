@@ -40,6 +40,8 @@ class SessionPoller {
   readonly #subscribers = new Map<number, Map<string, KeyTarget>>();
   readonly #sessions = new Map<number, SessionRecord>();
   readonly #icons = new Map<number, CardIcons>();
+  /** Slots whose thread finished a run since it was last opened in T3. */
+  readonly #unread = new Set<number>();
   /** The image each key last got, so polls only send images that changed. */
   readonly #drawnImages = new Map<string, string>();
   #offline = false;
@@ -91,7 +93,9 @@ class SessionPoller {
       this.#offline = false;
       this.#sessions.clear();
       this.#icons.clear();
+      this.#unread.clear();
       for (const entry of result.slots) {
+        if (entry.unread) this.#unread.add(entry.slot);
         this.#sessions.set(entry.slot, entry.session);
         this.#icons.set(entry.slot, { project: entry.projectIcon ?? null, provider: entry.providerIcon ?? null });
       }
@@ -100,6 +104,7 @@ class SessionPoller {
       this.#offline = true;
       this.#sessions.clear();
       this.#icons.clear();
+      this.#unread.clear();
     }
     await this.#draw();
   }
@@ -111,7 +116,9 @@ class SessionPoller {
       const lines = this.#offline ? ["agentctl", "Offline"] as const
         : session ? slotLines(session, active)
         : [`Slot ${slot}`, "Empty"] as const;
-      const image = slotKeyImage(lines, this.#icons.get(slot) ?? null, active);
+      // Opening a thread marks it read, so the open-thread bar wins.
+      const bar = active ? ACTIVE_ACCENT : session && this.#unread.has(slot) ? UNREAD_ACCENT : null;
+      const image = slotKeyImage(lines, this.#icons.get(slot) ?? null, bar);
       await Promise.all([...targets].map(([id, target]) => this.#drawImage(id, target, image)));
     }
   }
@@ -254,7 +261,7 @@ const GAUGE_TRACK = "#44403c";
 
 /** Green for light levels, orange for High, red for the heaviest (Extra High, XHigh, Max). */
 function levelColor(level: string): string {
-  if (/extra|xhigh|max/i.test(level)) return "#f87171";
+  if (/extra|xhigh|max/i.test(level)) return "#dc2626";
   if (/high/i.test(level)) return "#fb923c";
   return "#4ade80";
 }
@@ -401,17 +408,20 @@ function slotLines(session: SessionRecord, active: boolean): readonly [string, s
 
 // T3's accent on the open thread's card, drawn on the open thread's key too.
 const ACTIVE_ACCENT = "#c99b65";
+// The green of T3's Completed label, for threads with a result not seen yet.
+const UNREAD_ACCENT = "#34d399";
 // The card glyph shown until a key has the card's own project icon.
 const CARD_GLYPH = `<rect x="6" y="12" width="68" height="56" rx="10" fill="none" stroke="#a8a29e" stroke-width="6"/><path d="M20 32h28M20 48h40" stroke="#a8a29e" stroke-width="6" stroke-linecap="round"/>`;
 
 /**
- * A session key, 144 x 144 on black: the card's project icon top left (52 px) and provider icon
- * top right (34 px), the window helper's sizes, with the two text lines below them. The text sits
- * well above the bottom edge so it stays readable when the deck is seen from an angle.
+ * A session key, 144 x 144 on black: an optional colored bar across the top edge, clear of the
+ * key's rounded corners; the card's project icon top left (52 px) and provider icon top right
+ * (34 px), the window helper's sizes; then the two text lines. The text sits well above the bottom
+ * edge so it stays readable when the deck is seen from an angle.
  */
-function slotKeyImage(lines: readonly [string, string], icons: CardIcons | null, active: boolean): string {
+function slotKeyImage(lines: readonly [string, string], icons: CardIcons | null, bar: string | null): string {
   const parts = ['<rect width="144" height="144" fill="#000"/>'];
-  if (active) parts.push(`<rect x="0" y="8" width="6" height="128" rx="3" fill="${ACTIVE_ACCENT}"/>`);
+  if (bar) parts.push(`<rect x="20" y="1" width="104" height="6" rx="3" fill="${bar}"/>`);
   parts.push(icons?.project
     ? `<image x="12" y="10" width="52" height="52" xlink:href="data:image/png;base64,${icons.project}"/>`
     : `<g transform="translate(12 10) scale(.65)">${CARD_GLYPH}</g>`);

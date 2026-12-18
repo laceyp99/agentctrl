@@ -2,7 +2,7 @@ import type { AgentctlConfig, AgentctlPaths } from "../config.js";
 import { AgentctlError } from "../core/errors.js";
 import { rankSessions, SESSION_SLOT_COUNT } from "../core/ranking.js";
 import type { Session } from "../core/session.js";
-import { sessionFromCard } from "../core/sidebar.js";
+import { cardIsUnread, sessionFromCard } from "../core/sidebar.js";
 import { runWithTimeout } from "../core/timeout.js";
 import type { T3Adapter } from "../adapters/t3.js";
 import type { Logger } from "../logging.js";
@@ -16,6 +16,8 @@ export interface SlotEntry {
   /** Icons cut out of the thread's sidebar card; see SidebarCard. */
   readonly projectIcon: string | null;
   readonly providerIcon: string | null;
+  /** The thread finished a run since it was last opened in T3; see cardIsUnread. */
+  readonly unread: boolean;
 }
 
 export interface AggregatedSessions {
@@ -91,8 +93,9 @@ export class SessionAggregator {
         session: sessionFromCard(card, ranked),
         projectIcon: card.projectIcon,
         providerIcon: card.providerIcon,
+        unread: cardIsUnread(card),
       }))
-      : ranked.slice(0, SESSION_SLOT_COUNT).map((session) => ({ session, projectIcon: null, providerIcon: null }));
+      : ranked.slice(0, SESSION_SLOT_COUNT).map((session) => ({ session, projectIcon: null, providerIcon: null, unread: false }));
     const remote = slots.map((entry) => entry.session).filter((session) => !ranked.some((known) => known.id === session.id));
     const activeIndex = cards?.findIndex((card) => card.active) ?? -1;
     const slotIds = slots.map((entry) => entry.session.id);

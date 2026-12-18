@@ -70,6 +70,7 @@ export class AgentController {
       slots: result.slots.map((entry, index) => ({
         slot: index + 1,
         session: entry.session,
+        unread: entry.unread,
         ...(images ? { projectIcon: entry.projectIcon, providerIcon: entry.providerIcon } : {}),
       })),
       all: result.all,
