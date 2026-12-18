@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import { createConnection } from "node:net";
 
-const PIPE_NAME = "\\\\.\\pipe\\agentctl";
+// The simulator (scripts/simulate.mjs) points the plugin at its own bridge with AGENTCTL_PIPE.
+const PIPE_NAME = process.env.AGENTCTL_PIPE?.trim() || "\\\\.\\pipe\\agentctl";
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 40_000;
 

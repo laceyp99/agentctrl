@@ -18,7 +18,8 @@
     "check": "npm run lint && npm test",
     "plugin:build": "npm --prefix streamdeck/plugin run build",
     "plugin:check": "npm --prefix streamdeck/plugin run check",
-    "plugin:link": "npm --prefix streamdeck/plugin run link"
+    "plugin:link": "npm --prefix streamdeck/plugin run link",
+    "plugin:simulate": "npm run build && npm run plugin:build && node streamdeck/plugin/scripts/simulate.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

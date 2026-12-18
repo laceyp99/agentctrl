@@ -42,7 +42,7 @@ Session keys refresh every three seconds. The first line shows a state mark plus
 - Open Workspace opens the last pressed session's worktree or project folder in VS Code, otherwise
   the top-ranked session's.
 - The Reasoning dial steps through the open thread's model levels; pressing it resets to the
-  model's default. Each step takes about a second because it opens and closes the picker.
+  model's default. Each step takes roughly 1.5 to 3 seconds because it opens and closes the picker.
 
 See [controller behavior](behavior.md) for the rules.
 
@@ -69,3 +69,32 @@ The bridge exits when its compiled CLI changes; the next plugin request starts t
 
 Local files live under `%LOCALAPPDATA%\agentctl`. `secrets.json` holds the T3 token; do not share
 it. `agentctl.log` records operational metadata only, never prompt text or token values.
+
+## Testing without the hardware
+
+`npm.cmd run plugin:simulate` builds the bridge and plugin, then plays the Stream Deck app's side
+of the plugin protocol. It starts the real plugin bundle, places every action on a simulated
+Stream Deck+, and prints what each key and the dial draw. The plugin talks to this checkout's
+bridge on a private pipe (`AGENTCTL_PIPE`), so a bridge already serving the physical deck is not
+involved. Both read the same token and slot state under `%LOCALAPPDATA%\agentctl`.
+
+With no steps it only reads. Steps after `--` run in order, each waiting until the plugin finishes:
+
+```powershell
+npm.cmd run plugin:simulate
+npm.cmd run plugin:simulate -- press:focus turn:1 turn:-1
+npm.cmd run plugin:simulate -- press:slot2 dial-press --verbose
+```
+
+| Step | Effect |
+|---|---|
+| `press:<key>` | Presses `slot1`-`slot4`, `focus`, `launch`, `new`, or `workspace` |
+| `turn:<n>` | Turns the Reasoning dial `n` ticks, negative to go down |
+| `dial-press` | Presses the Reasoning dial |
+| `wait:<ms>` | Keeps watching, for example to see a poll update |
+
+Presses and turns act on the real T3 window, exactly like the hardware. `--verbose` adds the
+plugin's background polls and its own output. The run exits with code 1 when a key or the dial
+alerts, a key shows `Offline`, the plugin crashes, or a step takes longer than 45 seconds.
+
+The simulator cannot show how titles fit on the physical keys; check those on the device.
