@@ -1,5 +1,5 @@
 // Draws the documentation images in docs/images with the plugin's own drawing code (src/drawing.ts),
-// using made-up demo threads, so the pictures match what the keys and dial show.
+// using a saved thread sample and illustrative states, so the pictures match what the keys and dial show.
 // Run: npm run docs:images
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -29,7 +29,9 @@ function key(face, x, y, size = 144) {
 
 /** A static key as Stream Deck shows it: the plugin's image with the action's title along the bottom. */
 function staticKey(name, title) {
-  const image = readFileSync(new URL(`imgs/keys/${name}.svg`, PLUGIN), "utf8");
+  const image = name === "murmur"
+    ? `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="#000"/><image width="144" height="144" href="data:image/png;base64,${icon("murmur-key")}"/></svg>`
+    : readFileSync(new URL(`imgs/keys/${name}.svg`, PLUGIN), "utf8");
   const label = `<text x="72" y="134" text-anchor="middle" ${FONT} font-size="20" fill="#ffffff" stroke="#000000" stroke-width="3" paint-order="stroke">${title}</text>`;
   return image.replace("</svg>", `${label}</svg>`);
 }
@@ -85,26 +87,31 @@ const CLAUDE_LEVELS = ["Low", "Medium", "High", "Extra High", "Max", "Ultrathink
 const GPT_LEVELS = ["Low", "Medium", "High", "Extra High", "Max", "Ultra"];
 
 const slots = [
-  sessionKey({ project: "storefront", title: "Add coupon codes to checkout", state: "running", active: true, icons: DEMO.storefront }),
-  sessionKey({ project: "api-server", title: "Approve the database migration", state: "waiting", icons: DEMO.api }),
-  sessionKey({ project: "docs-site", title: "Fix broken links", state: "completed", unread: true, icons: DEMO.docs }),
-  sessionKey({ project: "mobile", title: "Speed up the photo picker", state: "running", icons: DEMO.mobile }),
+  sessionKey({ project: "murmur", title: "Dictation mic input dropout", state: "completed", active: true,
+    icons: { project: icon("project-murmur"), provider: icon("provider-codex") } }),
+  sessionKey({ project: "conductor-eval", title: "Hill-Climb Core Variation Prompt", state: "running",
+    icons: { project: icon("project-conductor-eval"), provider: icon("provider-claude") } }),
+  sessionKey({ project: "conductor-eval", title: "Issue 31 completion check", state: "waiting",
+    icons: { project: icon("project-conductor-eval"), provider: icon("provider-codex-remote") } }),
+  sessionKey({ project: "conductor", title: "Explain issue 163 simply", state: "idle",
+    icons: { project: icon("project-conductor"), provider: icon("provider-claude") } }),
 ];
-const buttons = [staticKey("focus", "Focus"), staticKey("new", "New"), staticKey("launch", "Launch")];
-// A key with nothing assigned, as Stream Deck shows it.
-const UNASSIGNED = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><rect width="144" height="144" fill="#000"/></svg>`;
+const launch = staticKey("launch", "Launch");
+const focus = staticKey("focus", "Focus");
+const newSession = staticKey("new", "New");
+const murmur = staticKey("murmur", "murmur");
 
 const images = {};
 
-// The whole Stream Deck+: four session keys, three action keys and a free key, the touch strip, and the dials.
+// The whole Stream Deck+: four session keys, three action keys and a Murmur hotkey, the touch strip, and the dials.
 {
   const column = (i) => 60 + i * 200;
   let body = `<rect x="20" y="20" width="840" height="${720 - 40}" rx="28" fill="#1c1917" stroke="#292524" stroke-width="2"/>`;
-  slots.forEach((face, i) => { body += key(face, column(i) + 28, 60); });
-  [...buttons, UNASSIGNED].forEach((face, i) => { body += key(face, column(i) + 28, 240); });
-  const segments = [dialStrip("Claude Opus 5.5", "High", CLAUDE_LEVELS)];
+  slots.forEach((face, i) => { body += key(face, column(i) + 28, 240); });
+  [launch, focus, newSession, murmur].forEach((face, i) => { body += key(face, column(i) + 28, 60); });
+  const strip = dialStrip("GPT-6.3-Astra", "Medium", [...GPT_LEVELS, "Persistent"]);
   body += `<g transform="translate(40 424)" clip-path="url(#strip)"><rect width="800" height="100" fill="#000"/>`;
-  segments.forEach((strip, i) => { body += `<g transform="translate(${i * 200} 0)">${nested(strip)}</g>`; });
+  body += `<g transform="translate(600 0)">${nested(strip)}</g>`;
   body += `</g>`;
   for (let i = 0; i < 4; i++) body += knob(column(i) + 100, 610);
   images["deck.svg"] = document(880, 720, body);
@@ -113,10 +120,10 @@ const images = {};
 // Every control, one tile each.
 {
   const tiles = [
-    [slots[0], "Session keys 1 to 4", "Open the thread"],
-    [buttons[0], "Focus T3", "Bring T3 forward"],
-    [buttons[1], "New Session", "Start a thread"],
-    [buttons[2], "Launch T3", "Start the app"],
+    [sessionKey({ project: "storefront", title: "Add coupon codes to checkout", state: "running", active: true, icons: DEMO.storefront }), "Session keys 1 to 4", "Open the thread"],
+    [focus, "Focus T3", "Bring T3 forward"],
+    [newSession, "New Session", "Start a thread"],
+    [launch, "Launch T3", "Start the app"],
   ];
   let body = "";
   const cell = (i) => ({ x: 30 + (i % 3) * 250, y: 30 + Math.floor(i / 3) * 240 });
