@@ -5,19 +5,20 @@
 Linking the plugin only makes its actions available in Stream Deck. Place them yourself, so the
 rest of your profile is preserved. This layout is a starting point; any key works:
 
-![A Stream Deck+ with four session keys on the top row, Focus, New, and Launch on the bottom row, and the reasoning gauge on the first dial's touch strip](images/deck.svg)
+![Stream Deck+ with Launch, Focus, New and the murmur dictation key above four thread keys showing selected, running, waiting and idle states. The rightmost dial shows GPT-6.3-Astra set to Medium.](images/deck.svg)
 
 | Position | Action |
 |---|---|
-| Keys 1-4 | Session Slot 1 to 4 |
-| Key 5 | Focus T3 |
-| Key 6 | New Session |
-| Key 7 | Launch T3 |
-| Key 8 | Unassigned |
-| Dial 1 | Reasoning |
-| Dials 2-4 | Unassigned |
+| Key 1 | Launch T3 |
+| Key 2 | Focus T3 |
+| Key 3 | New Session |
+| Key 4 | Optional Murmur dictation hotkey (configured separately in Stream Deck) |
+| Keys 5-8 | Session Slots 1 to 4 |
+| Dials 1-3 | Unassigned |
+| Dial 4 | Reasoning |
 
-The images in this page are drawn by the plugin's own drawing code with made-up demo threads;
+The deck illustration uses a saved set of thread keys with example status bars.
+The plugin draws the session keys and reasoning gauge. Run
 `npm run docs:images` redraws them after the artwork changes.
 
 Session keys follow the first four thread cards in T3's sidebar and refresh every three seconds.

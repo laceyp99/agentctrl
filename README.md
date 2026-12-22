@@ -4,7 +4,7 @@
 active T3 threads on four keys, opens the one you press, and turns the reasoning dial for whatever
 model the open thread uses (Codex, Claude, Pi, or any other T3 provider).
 
-![agentctrl on a Stream Deck+: four thread keys with colored status bars, four action keys, and the reasoning gauge](docs/images/deck.svg)
+![Stream Deck+ with Launch, Focus, New and the murmur dictation key above four thread keys showing selected, running, waiting and idle states. The rightmost dial shows GPT-6.3-Astra set to Medium.](docs/images/deck.svg)
 
 Every control is pictured in [Operations](docs/operations.md).
 
