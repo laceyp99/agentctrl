@@ -2,7 +2,7 @@
 // the bridge, so the plugin and the documentation images (scripts/docs-images.mjs) draw with the
 // same code.
 
-import type { SessionRecord } from "./contracts.js";
+import type { SectionRecord, SessionRecord } from "./contracts.js";
 
 // Titles too long for a key scroll left, holding at the start and the end so each end can be read.
 const SCROLL_PX_PER_S = 60;
@@ -73,9 +73,10 @@ const CARD_GLYPH = `<rect x="6" y="12" width="68" height="56" rx="10" fill="none
  * A session key, 144 x 144 on black: an optional colored bar along the whole top edge, which the
  * key's rounded corners trim to its shape; below it the card's project icon top left (48 px) and
  * provider icon top right (34 px), centered on one line; then the two text lines. The text sits well above the bottom
- * edge so it stays readable when the deck is seen from an angle.
+ * edge so it stays readable when the deck is seen from an angle. `dim` marks a thread from before T3
+ * hid its list.
  */
-export function slotKeyImage(slot: SlotText, offset: number, icons: CardIcons | null, bar: string | null): string {
+export function slotKeyImage(slot: SlotText, offset: number, icons: CardIcons | null, bar: string | null, dim = false): string {
   const parts = ['<rect width="144" height="144" fill="#000"/>'];
   if (bar) parts.push(`<rect width="144" height="6" fill="${bar}"/>`);
   parts.push(icons?.project
@@ -96,6 +97,7 @@ export function slotKeyImage(slot: SlotText, offset: number, icons: CardIcons | 
       `<rect x="${KEY_PX - TEXT_MARGIN_PX}" y="100" width="${TEXT_MARGIN_PX}" height="32" fill="#000"/>`,
     );
   }
+  if (dim) parts.push(`<rect width="${KEY_PX}" height="${KEY_PX}" fill="#000" fill-opacity="0.6"/>`);
   const document = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144">${parts.join("")}</svg>`;
   return `data:image/svg+xml;base64,${Buffer.from(document).toString("base64")}`;
 }
@@ -132,11 +134,16 @@ function charWidth(character: string): number {
   return 900;
 }
 
-/** A line's drawn width in key pixels, from the Arial widths. */
-function textPx(value: string): number {
+/** A bold line's width in ems, from the Arial widths. */
+function widthEm(value: string): number {
   let width = 0;
   for (const character of value) width += charWidth(character);
-  return (width / 1000) * KEY_FONT_PX * BOLD_SCALE;
+  return (width / 1000) * BOLD_SCALE;
+}
+
+/** A line's drawn width in key pixels. */
+function textPx(value: string): number {
+  return widthEm(value) * KEY_FONT_PX;
 }
 
 function fitLine(value: string): string {
@@ -148,6 +155,52 @@ function fitLine(value: string): string {
     line += character;
   }
   return line.trimEnd();
+}
+
+/**
+ * The section dial's whole strip, 200 x 100: a wheel with the chosen section and its thread count in
+ * the middle, the previous one above and the next one below, so a turn never lands on a surprise.
+ * `pending` dims a choice T3 has not caught up with yet; `stale` dims the strip while T3 hides its list.
+ */
+export function sectionWheelImage(sections: readonly SectionRecord[], selected: string, dim?: "pending" | "stale"): string {
+  const index = sections.findIndex((section) => section.id === selected);
+  const section = sections[index];
+  if (!section) return wheelImage("");
+  const color = section.id === "working" ? RUNNING_ACCENT : ACTIVE_ACCENT;
+  const count = String(section.count);
+  const name = fitName(section.name, 158 - widthEm(count) * 20);
+  const neighbor = (item: SectionRecord | undefined, y: number) => (
+    item ? wheelText(20, y, 14, "#a8a29e", fitName(item.name, 168, 14).text, 400) : ""
+  );
+  return wheelImage(`<g opacity="${dim === "stale" ? 0.4 : 1}">`
+    + neighbor(sections[index - 1], 22)
+    + `<rect x="8" y="32" width="184" height="36" rx="7" fill="#fff" fill-opacity="0.12"/><rect x="8" y="32" width="4" height="36" rx="2" fill="${color}"/>`
+    + `<g opacity="${dim === "pending" ? 0.5 : 1}">${wheelText(20, 57, name.size, "#ffffff", name.text)}${wheelText(184, 57, 20, color, count, 700, "end")}</g>`
+    + neighbor(sections[index + 1], 88)
+    + "</g>");
+}
+
+/** The section dial's strip while there are no sections to choose from. */
+export function sectionMessageImage(message: string): string {
+  return wheelImage(wheelText(100, 56, 18, "#a8a29e", message, 700, "middle"));
+}
+
+/** No background of its own, so the strip looks like the Reasoning dial's beside it. */
+function wheelImage(body: string): string {
+  const document = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100">${body}</svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(document).toString("base64")}`;
+}
+
+function wheelText(x: number, y: number, size: number, color: string, value: string, weight = 700, anchor = "start"): string {
+  return `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="Arial, sans-serif" font-weight="${weight}" font-size="${size}" fill="${color}">${escapeXml(value)}</text>`;
+}
+
+/** Shrinks a long name down to 14 px before cutting it. */
+function fitName(value: string, width: number, largest = 20): { readonly text: string; readonly size: number } {
+  const size = Math.max(14, Math.min(largest, Math.floor(width / widthEm(value))));
+  let text = value;
+  while (text.length > 1 && widthEm(text) * size > width) text = text.slice(0, -1).trimEnd();
+  return { text, size };
 }
 
 const GAUGE_TRACK = "#44403c";

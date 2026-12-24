@@ -10,7 +10,20 @@ export interface SessionRecord {
   readonly pinned: boolean;
 }
 
+/** A part of T3's sidebar the keys can show: the inbox, Working, or one of the user's thread groups. */
+export interface SectionRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly count: number;
+}
+
 export interface SessionsResult {
+  /** The section the slots come from; null while T3 has no window to read. */
+  readonly section: string | null;
+  /** Every section to choose from, inbox first. */
+  readonly sections: readonly SectionRecord[];
+  /** T3 is hiding its thread list, as on its Workflows page, so everything here is from before. */
+  readonly stale: boolean;
   /** The thread T3's window is showing, when it is one of the listed sessions. */
   readonly activeSessionId: string | null;
   readonly slots: readonly {

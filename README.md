@@ -2,9 +2,10 @@
 
 `agentctrl` is a local Windows bridge between a Stream Deck+ and **T3 Code Nightly**. It shows your
 active T3 threads on four keys, opens the one you press, and turns the reasoning dial for whatever
-model the open thread uses (Codex, Claude, Pi, or any other T3 provider).
+model the open thread uses (Codex, Claude, Pi, or any other T3 provider). A second dial picks which
+threads the keys show: the inbox, Working, or one of your thread groups.
 
-![Stream Deck+ with Launch, Focus, New and the murmur dictation key above four thread keys showing selected, running, waiting and idle states. The rightmost dial shows GPT-6.3-Astra set to Medium.](docs/images/deck.svg)
+![Stream Deck+ with Launch, Focus, New and the murmur dictation key above four thread keys showing selected, running, waiting and idle states. The third dial shows the Inbox section, and the fourth GPT-6.3-Astra set to Medium.](docs/images/deck.svg)
 
 Every control is pictured in [Operations](docs/operations.md).
 
@@ -52,6 +53,7 @@ Deck without touching your profile. Follow [the operations guide](docs/operation
 ```text
 agentctrl sessions --json [--slots] [--images]
 agentctrl session-slot 1 open
+agentctrl workflows
 agentctrl open-session <t3-thread-id>
 agentctrl focus
 agentctrl launch

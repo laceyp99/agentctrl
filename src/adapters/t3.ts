@@ -100,6 +100,21 @@ export class T3Adapter {
     return { action: "new", message: "Started a new T3 thread in the current project with Ctrl+Shift+N.", verified: false };
   }
 
+  async openWorkflows(): Promise<ActionResult> {
+    const result = await this.#platform.openT3Workflows();
+    if (result.opened) return { action: "workflows", message: "Opened T3's Workflows page.", verified: false };
+    const reasons: Record<string, string> = {
+      "no-window": "T3 Code does not have a focusable window.",
+      "no-palette": "T3's command palette did not open. T3 ignores its key while a terminal has focus.",
+      "not-listed": "T3's command palette has no Open workflows entry. Workflows may be turned off in T3's settings.",
+    };
+    throw new AgentctrlError(
+      result.reason === "not-listed" ? "NOT_FOUND" : "UNAVAILABLE",
+      reasons[result.reason ?? ""] ?? "T3 did not open its Workflows page.",
+      { reason: result.reason },
+    );
+  }
+
   /** Clicks the thread's sidebar row, which T3 names "<title>, <project>". */
   async openSession(session: Session): Promise<ActionResult> {
     const result = await this.#platform.openT3Thread(session.title, session.project);

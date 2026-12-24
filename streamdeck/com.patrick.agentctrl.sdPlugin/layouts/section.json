@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
+  "id": "com.patrick.agentctrl.section-wheel",
+  "items": [
+    {
+      "key": "strip",
+      "type": "pixmap",
+      "rect": [0, 0, 200, 100]
+    }
+  ]
+}

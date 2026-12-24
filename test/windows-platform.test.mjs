@@ -88,9 +88,12 @@ test("composer reads and changes are checked before the controller sees them", a
 
 test("sidebar cards are checked, and no window means no cards", async () => {
   const card = { title: "Audit", project: "repo", environment: "dev-vm", status: "Working", pinned: false, active: true, projectIcon: null, providerIcon: null };
+  const sections = [{ id: "inbox", name: "Inbox", count: 1, expanded: true }];
   const calls = [];
-  assert.deepEqual(await platformAnswering({ cards: [card] }, calls).readT3Sidebar(4), [card]);
-  assert.deepEqual(calls, [["sidebar", { count: 4, images: true }]]);
-  assert.equal(await platformAnswering(null).readT3Sidebar(4), null);
-  await assert.rejects(platformAnswering({ cards: [{ ...card, active: "yes" }] }).readT3Sidebar(4), (error) => error.code === "EXTERNAL_FAILURE");
+  assert.deepEqual(await platformAnswering({ stale: false, sections, cards: [card] }, calls).readT3Sidebar(4, "inbox"), { stale: false, sections, cards: [card] });
+  assert.deepEqual(calls, [["sidebar", { count: 4, section: "inbox", images: true }]]);
+  assert.equal(await platformAnswering(null).readT3Sidebar(4, "inbox"), null);
+  for (const answer of [{ stale: false, sections, cards: [{ ...card, active: "yes" }] }, { stale: false, sections: [{ id: "inbox" }], cards: [card] }]) {
+    await assert.rejects(platformAnswering(answer).readT3Sidebar(4, "inbox"), (error) => error.code === "EXTERNAL_FAILURE");
+  }
 });

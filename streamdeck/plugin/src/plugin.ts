@@ -10,7 +10,7 @@ import streamDeck, {
 } from "@elgato/streamdeck";
 
 import { requestBridge } from "./bridge.js";
-import type { ReasoningResult, SessionRecord, SessionsResult } from "./contracts.js";
+import type { ReasoningResult, SectionRecord, SessionRecord, SessionsResult } from "./contracts.js";
 import {
   barFor,
   type CardIcons,
@@ -19,18 +19,25 @@ import {
   levelColor,
   scrollDistance,
   scrollOffset,
+  sectionMessageImage,
+  sectionWheelImage,
   slotKeyImage,
   type SlotText,
   slotText,
 } from "./drawing.js";
 
 const SESSION_POLL_MS = 3_000;
+// While T3 hides its thread list the keys are dimmed; looking more often lights them soon after it is back.
+const STALE_POLL_MS = 1_000;
 // A press marks its key as the open thread at once; polls that started before T3 caught up
 // must not move the marker back.
 const ACTIVE_HOLD_MS = 2_000;
 // Reading the composer is a cached lookup in the bridge's window helper, so the dial can follow
 // changes made in T3 itself almost immediately.
 const REASONING_POLL_MS = 1_000;
+// Choosing a section can expand a group in T3's sidebar, so a turn waits this long for the next one:
+// a spin past three groups opens only the last.
+const SECTION_SETTLE_MS = 300;
 // Titles too long for a key scroll left (see drawing.ts), redrawn every frame.
 const SCROLL_FRAME_MS = 100;
 // A thread waiting on you flashes its bar: on for most of each second, then off. Every waiting key
@@ -58,6 +65,8 @@ class SessionPoller {
   /** The image each key last got, so polls only send images that changed. */
   readonly #drawnImages = new Map<string, string>();
   #offline = false;
+  /** T3 is hiding its thread list, so the keys show the last threads, dimmed. */
+  #stale = false;
   #activeId: string | null = null;
   #activeHeldUntil = 0;
   #timer: NodeJS.Timeout | null = null;
@@ -67,6 +76,18 @@ class SessionPoller {
   /** Redraws scrolling titles and flashing bars; runs only while a key has one. */
   #frameTimer: NodeJS.Timeout | null = null;
   #framing = false;
+  /** Told about every read of T3's sidebar; null means the bridge did not answer. */
+  readonly #watchers = new Map<string, (result: SessionsResult | null) => void>();
+
+  watch(id: string, watcher: (result: SessionsResult | null) => void): void {
+    this.#watchers.set(id, watcher);
+    this.#start();
+  }
+
+  unwatch(id: string): void {
+    this.#watchers.delete(id);
+    this.#stopWhenUnused();
+  }
 
   subscribe(slot: number, id: string, target: KeyTarget): void {
     const targets = this.#subscribers.get(slot) ?? new Map<string, KeyTarget>();
@@ -74,18 +95,31 @@ class SessionPoller {
     this.#subscribers.set(slot, targets);
     // The key's text is part of its image; Stream Deck's own title would be drawn over it.
     void target.setTitle("");
-    if (!this.#timer) this.#timer = setInterval(() => void this.refresh(), SESSION_POLL_MS);
-    void this.refresh();
+    this.#start();
   }
 
   unsubscribe(slot: number, id: string): void {
     this.#subscribers.get(slot)?.delete(id);
     this.#drawnImages.delete(id);
-    if ([...this.#subscribers.values()].every((targets) => targets.size === 0) && this.#timer) {
-      clearInterval(this.#timer);
-      this.#timer = null;
-      this.#setAnimating(false);
-    }
+    this.#stopWhenUnused();
+  }
+
+  #start(): void {
+    if (!this.#timer) this.#poll();
+    void this.refresh();
+  }
+
+  #poll(): void {
+    if (this.#timer) clearInterval(this.#timer);
+    this.#timer = setInterval(() => void this.refresh(), this.#stale ? STALE_POLL_MS : SESSION_POLL_MS);
+  }
+
+  #stopWhenUnused(): void {
+    const drawing = [...this.#subscribers.values()].some((targets) => targets.size > 0);
+    if (!drawing) this.#setAnimating(false);
+    if (drawing || this.#watchers.size > 0 || !this.#timer) return;
+    clearInterval(this.#timer);
+    this.#timer = null;
   }
 
   /** The session the key for this slot is showing, so a press opens exactly that thread. */
@@ -106,9 +140,17 @@ class SessionPoller {
     return this.#inFlight;
   }
 
+  /** A read that starts now, not one already on its way that may still show the old section. */
+  async refreshAgain(): Promise<void> {
+    await this.#inFlight;
+    await this.refresh();
+  }
+
   async #update(): Promise<void> {
+    let read: SessionsResult | null = null;
     try {
       const result = await requestBridge<SessionsResult>(["sessions", "--json", "--slots", "--images"]);
+      read = result;
       this.#offline = false;
       this.#sessions.clear();
       this.#icons.clear();
@@ -125,6 +167,12 @@ class SessionPoller {
       this.#icons.clear();
       this.#unread.clear();
     }
+    const stale = read?.stale ?? false;
+    if (stale !== this.#stale) {
+      this.#stale = stale;
+      if (this.#timer) this.#poll();
+    }
+    for (const watcher of this.#watchers.values()) watcher(read);
     await this.#draw();
   }
 
@@ -154,7 +202,7 @@ class SessionPoller {
       const bar = session ? barFor(session, active, this.#unread.has(slot)) : null;
       if (bar?.flash) animating = true;
       const lit = bar && (!bar.flash || now % FLASH_PERIOD_MS < FLASH_ON_MS) ? bar.color : null;
-      const image = slotKeyImage(text, offset, this.#icons.get(slot) ?? null, lit);
+      const image = slotKeyImage(text, offset, this.#icons.get(slot) ?? null, lit, this.#stale);
       await Promise.all([...targets].map(([id, target]) => this.#drawImage(id, target, image)));
     }
     this.#setAnimating(animating);
@@ -183,6 +231,95 @@ class SessionPoller {
 }
 
 const poller = new SessionPoller();
+
+/**
+ * Owns what the Section dial shows. A turn moves the wheel at once; the keys and T3's sidebar follow
+ * when the dial rests.
+ */
+class SectionController {
+  readonly #subscribers = new Map<string, FeedbackTarget>();
+  #sections: readonly SectionRecord[] = [];
+  #selected: string | null = null;
+  /** A section the user turned to that the keys do not show yet. */
+  #target: string | null = null;
+  #offline = false;
+  #stale = false;
+  #settle: NodeJS.Timeout | null = null;
+  #queue = Promise.resolve();
+  #drawn = "";
+
+  subscribe(id: string, target: FeedbackTarget): void {
+    this.#subscribers.set(id, target);
+    this.#drawn = "";
+    poller.watch(id, (result) => this.#update(result));
+  }
+
+  unsubscribe(id: string): void {
+    this.#subscribers.delete(id);
+    poller.unwatch(id);
+  }
+
+  async rotate(ticks: number, target: FeedbackTarget): Promise<void> {
+    const index = this.#sections.findIndex((section) => section.id === (this.#target ?? this.#selected));
+    // T3 cannot open a group while it hides its thread list.
+    if (index < 0 || this.#stale) return target.showAlert();
+    await this.#choose(this.#sections[Math.min(this.#sections.length - 1, Math.max(0, index + ticks))]!.id, SECTION_SETTLE_MS, target);
+  }
+
+  /** Back to the inbox, which is always the first section. */
+  async press(target: FeedbackTarget): Promise<void> {
+    const inbox = this.#sections[0];
+    if (!inbox || this.#stale) return target.showAlert();
+    await this.#choose(inbox.id, 0, target);
+  }
+
+  async #choose(id: string, delayMs: number, target: FeedbackTarget): Promise<void> {
+    this.#target = id;
+    if (this.#settle) clearTimeout(this.#settle);
+    this.#settle = setTimeout(() => {
+      this.#settle = null;
+      this.#queue = this.#queue.then(() => this.#apply(target));
+    }, delayMs);
+    await this.#draw();
+  }
+
+  async #apply(target: FeedbackTarget): Promise<void> {
+    const wanted = this.#target;
+    if (wanted === null) return;
+    try {
+      if (wanted !== this.#selected) {
+        await requestBridge(["section", wanted]);
+        await poller.refreshAgain();
+      }
+    } catch {
+      await target.showAlert();
+    }
+    // A turn made meanwhile has its own apply coming.
+    if (this.#target === wanted) this.#target = null;
+    await this.#draw();
+  }
+
+  #update(result: SessionsResult | null): void {
+    this.#offline = result === null;
+    this.#stale = result?.stale ?? false;
+    this.#sections = result?.sections ?? [];
+    this.#selected = result?.section ?? null;
+    void this.#draw();
+  }
+
+  async #draw(): Promise<void> {
+    const shown = this.#sections.some((section) => section.id === this.#target) ? this.#target : this.#selected;
+    const strip = this.#offline ? sectionMessageImage("Offline")
+      : shown === null ? sectionMessageImage("No T3 window")
+      : this.#sections.length === 0 ? sectionMessageImage("List hidden")
+      : sectionWheelImage(this.#sections, shown, this.#stale ? "stale" : shown !== this.#selected ? "pending" : undefined);
+    if (strip === this.#drawn) return;
+    this.#drawn = strip;
+    await Promise.all([...this.#subscribers.values()].map((target) => target.setFeedback({ strip })));
+  }
+}
+
+const sections = new SectionController();
 
 /**
  * Owns what the Reasoning dial shows. Turns draw the new level at once and T3 catches up behind
@@ -401,6 +538,29 @@ class FocusT3 extends CommandAction { readonly command = ["focus", "t3"]; }
 class LaunchT3 extends CommandAction { readonly command = ["launch", "t3"]; }
 @action({ UUID: "com.patrick.agentctrl.new-session" })
 class NewSession extends CommandAction { readonly command = ["new"]; }
+@action({ UUID: "com.patrick.agentctrl.open-workflows" })
+class OpenWorkflows extends CommandAction { readonly command = ["workflows"]; }
+@action({ UUID: "com.patrick.agentctrl.section" })
+class SectionDial extends SingletonAction {
+  override onWillAppear(event: WillAppearEvent): void {
+    if (!event.action.isDial()) return;
+    sections.subscribe(event.action.id, event.action);
+  }
+
+  override onWillDisappear(event: WillDisappearEvent): void {
+    sections.unsubscribe(event.action.id);
+  }
+
+  override async onDialRotate(event: DialRotateEvent): Promise<void> {
+    if (event.payload.ticks === 0) return;
+    await sections.rotate(event.payload.ticks, event.action);
+  }
+
+  override async onDialDown(event: DialDownEvent): Promise<void> {
+    await sections.press(event.action);
+  }
+}
+
 @action({ UUID: "com.patrick.agentctrl.reasoning" })
 class ReasoningDial extends SingletonAction {
   override onWillAppear(event: WillAppearEvent): void {
@@ -429,5 +589,7 @@ streamDeck.actions.registerAction(new SessionSlot4());
 streamDeck.actions.registerAction(new FocusT3());
 streamDeck.actions.registerAction(new LaunchT3());
 streamDeck.actions.registerAction(new NewSession());
+streamDeck.actions.registerAction(new OpenWorkflows());
+streamDeck.actions.registerAction(new SectionDial());
 streamDeck.actions.registerAction(new ReasoningDial());
 streamDeck.connect();

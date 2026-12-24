@@ -7,6 +7,8 @@ export const PUBLIC_COMMANDS = [
   "reasoning",
   "sessions",
   "session-slot",
+  "section",
+  "workflows",
   "open-session",
   "doctor",
   "authorize",
