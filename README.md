@@ -24,7 +24,7 @@ Stream Deck plugin -> \\.\pipe\agentctrl -> controller -> T3 window (UI Automati
 
 - Windows 11.
 - T3 Code Nightly installed per user (`%LOCALAPPDATA%\Programs\t3code\T3 Code (Nightly).exe`).
-- Node.js 22 or newer for the bridge.
+- Node.js 22 or newer for the bridge, or 22.6 or newer to run the tests.
 - Stream Deck 7.1 or newer for the Node 24 plugin runtime.
 
 ## Install
