@@ -11,10 +11,11 @@ Every control is pictured in [Operations](docs/operations.md).
 The bridge does the T3 work; the Stream Deck plugin is a thin named-pipe client:
 
 ```text
-Stream Deck plugin -> \\.\pipe\agentctrl -> controller -> T3 server (read) + T3 window (UI Automation)
+Stream Deck plugin -> \\.\pipe\agentctrl -> controller -> T3 window (UI Automation) + T3 server (read)
 ```
 
-- **Reading** comes from T3's local orchestration API (`/api/orchestration/shell`).
+- **Reading** the keys comes from T3's sidebar. The full thread list, and the keys while T3 has no
+  window, come from T3's local orchestration API (`/api/orchestration/shell`).
 - **Acting** goes through the T3 window: a key press clicks the thread's sidebar row, and the dial
   changes the composer's reasoning level with T3's step keys or its model picker.
   agentctrl never writes to T3's API.
@@ -49,7 +50,7 @@ Deck without touching your profile. Follow [the operations guide](docs/operation
 ## Commands
 
 ```text
-agentctrl sessions --json [--images]
+agentctrl sessions --json [--slots] [--images]
 agentctrl session-slot 1 open
 agentctrl open-session <t3-thread-id>
 agentctrl focus

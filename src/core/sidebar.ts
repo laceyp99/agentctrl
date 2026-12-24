@@ -49,9 +49,9 @@ export function cardIsUnread(card: Pick<SidebarCard, "status">): boolean {
 }
 
 /**
- * The session a card stands for. Threads on this PC's T3 server come back with everything the
- * server knows. Threads on a remote backend are only known from the card, so they have no
- * provider or folder and an id made from what the card shows.
+ * The session a card stands for. Threads found in `local` come back with everything T3's server
+ * knows. Other threads, such as those on a remote backend, are only known from the card, so they
+ * have no provider or folder and an id made from what the card shows.
  */
 export function sessionFromCard(card: SidebarCard, local: readonly Session[]): Session {
   const known = local.find((session) => session.title === card.title && session.project === card.project);
@@ -75,4 +75,8 @@ export function sessionFromCard(card: SidebarCard, local: readonly Session[]): S
 
 export function cardSessionId(card: Pick<SidebarCard, "environment" | "project" | "title">): string {
   return `card:${card.environment}/${card.project}/${card.title}`;
+}
+
+export function isCardSessionId(id: string): boolean {
+  return id.startsWith("card:");
 }

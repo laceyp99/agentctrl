@@ -108,7 +108,7 @@ class SessionPoller {
 
   async #update(): Promise<void> {
     try {
-      const result = await requestBridge<SessionsResult>(["sessions", "--json", "--images"]);
+      const result = await requestBridge<SessionsResult>(["sessions", "--json", "--slots", "--images"]);
       this.#offline = false;
       this.#sessions.clear();
       this.#icons.clear();

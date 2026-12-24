@@ -11,9 +11,9 @@ export type SessionState = (typeof SESSION_STATES)[number];
 
 /** One top-level T3 thread, reduced to what the Stream Deck needs. */
 export interface Session {
-  /** T3 thread id. */
+  /** T3 thread id, or one made from the sidebar card when only the card was read. */
   readonly id: string;
-  /** T3 provider instance, such as `codex`, `claudeAgent`, or `pi`. Empty for threads on a remote backend. */
+  /** T3 provider instance, such as `codex`, `claudeAgent`, or `pi`. Empty for threads known only from their card. */
   readonly provider: string;
   readonly title: string;
   /** T3 project title, as shown after the comma in T3's sidebar rows. */
