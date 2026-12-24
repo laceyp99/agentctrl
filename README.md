@@ -80,7 +80,7 @@ npm.cmd run plugin:check
 ```
 
 The root suite covers the T3 client and adapter, ranking, state, the T3 window
-helper client, and controller commands. The plugin check type-checks, bundles, and validates the
+helper client, controller commands, and the plugin's pipe client. The plugin check type-checks, bundles, and validates the
 Stream Deck manifest.
 
 `npm.cmd run plugin:simulate` runs the real plugin against live T3 without the hardware. See

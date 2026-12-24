@@ -25,8 +25,12 @@ interface BridgeSuccess<T> {
 
 type BridgeResult<T> = BridgeSuccess<T> | BridgeFailure;
 
+/** The bridge took the request but went away before answering, so the command may have run. */
+class UnansweredError extends Error {}
+
 export async function requestBridge<T>(argv: readonly string[]): Promise<T> {
-  const result = await requestOnce<T>(argv).catch(async () => {
+  const result = await requestOnce<T>(argv).catch(async (error: unknown) => {
+    if (!canRetry(argv, error)) throw error;
     startBridge();
     return retryUntilServing<T>(argv);
   });
@@ -40,9 +44,14 @@ async function retryUntilServing<T>(argv: readonly string[]): Promise<BridgeResu
     try {
       return await requestOnce<T>(argv);
     } catch (error) {
-      if (attempt * STARTUP_POLL_MS >= STARTUP_WAIT_MS) throw error;
+      if (!canRetry(argv, error) || attempt * STARTUP_POLL_MS >= STARTUP_WAIT_MS) throw error;
     }
   }
+}
+
+/** Sending an action again after it may have run could, for example, start two threads. */
+function canRetry(argv: readonly string[], error: unknown): boolean {
+  return !(error instanceof UnansweredError) || argv[0] === "sessions" || (argv[0] === "reasoning" && argv[1] === "get");
 }
 
 function requestOnce<T>(argv: readonly string[]): Promise<BridgeResult<T>> {
@@ -51,7 +60,11 @@ function requestOnce<T>(argv: readonly string[]): Promise<BridgeResult<T>> {
     socket.setEncoding("utf8");
     socket.setTimeout(REQUEST_TIMEOUT_MS, () => socket.destroy(new Error("agentctrl bridge timed out")));
     let buffer = "";
-    socket.once("connect", () => socket.write(`${JSON.stringify({ argv })}\n`));
+    let sent = false;
+    socket.once("connect", () => {
+      sent = true;
+      socket.write(`${JSON.stringify({ argv })}\n`);
+    });
     socket.on("data", (chunk: string) => {
       buffer += chunk;
       if (buffer.length > MAX_RESPONSE_BYTES) return socket.destroy(new Error("agentctrl response was too large"));
@@ -64,7 +77,10 @@ function requestOnce<T>(argv: readonly string[]): Promise<BridgeResult<T>> {
         socket.destroy(error instanceof Error ? error : new Error(String(error)));
       }
     });
-    socket.once("error", reject);
+    const fail = (message: string) => reject(sent ? new UnansweredError(message) : new Error(message));
+    socket.once("error", (error) => fail(error.message));
+    // A bridge that dies closes the pipe without an error. After an answer this does nothing.
+    socket.once("close", () => fail("agentctrl bridge closed without answering"));
   });
 }
 
