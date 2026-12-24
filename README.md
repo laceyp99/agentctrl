@@ -11,10 +11,11 @@ Every control is pictured in [Operations](docs/operations.md).
 The bridge does the T3 work; the Stream Deck plugin is a thin named-pipe client:
 
 ```text
-Stream Deck plugin -> \\.\pipe\agentctrl -> controller -> T3 server (read) + T3 window (UI Automation)
+Stream Deck plugin -> \\.\pipe\agentctrl -> controller -> T3 window (UI Automation) + T3 server (read)
 ```
 
-- **Reading** comes from T3's local orchestration API (`/api/orchestration/shell`).
+- **Reading** the keys comes from T3's sidebar. The full thread list, and the keys while T3 has no
+  window, come from T3's local orchestration API (`/api/orchestration/shell`).
 - **Acting** goes through the T3 window: a key press clicks the thread's sidebar row, and the dial
   changes the composer's reasoning level with T3's step keys or its model picker.
   agentctrl never writes to T3's API.
@@ -23,7 +24,7 @@ Stream Deck plugin -> \\.\pipe\agentctrl -> controller -> T3 server (read) + T3 
 
 - Windows 11.
 - T3 Code Nightly installed per user (`%LOCALAPPDATA%\Programs\t3code\T3 Code (Nightly).exe`).
-- Node.js 22 or newer for the bridge.
+- Node.js 22 or newer for the bridge, or 22.6 or newer to run the tests.
 - Stream Deck 7.1 or newer for the Node 24 plugin runtime.
 
 ## Install
@@ -49,7 +50,7 @@ Deck without touching your profile. Follow [the operations guide](docs/operation
 ## Commands
 
 ```text
-agentctrl sessions --json [--images]
+agentctrl sessions --json [--slots] [--images]
 agentctrl session-slot 1 open
 agentctrl open-session <t3-thread-id>
 agentctrl focus
@@ -80,7 +81,7 @@ npm.cmd run plugin:check
 ```
 
 The root suite covers the T3 client and adapter, ranking, state, the T3 window
-helper client, and controller commands. The plugin check type-checks, bundles, and validates the
+helper client, controller commands, and the plugin's pipe client. The plugin check type-checks, bundles, and validates the
 Stream Deck manifest.
 
 `npm.cmd run plugin:simulate` runs the real plugin against live T3 without the hardware. See

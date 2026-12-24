@@ -32,7 +32,7 @@ public static class AgentctrlUi {
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
-    [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdc, uint flags);
     [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
@@ -166,9 +166,9 @@ function Set-T3Foreground {
     for ($attempt = 0; $attempt -lt 3; $attempt++) {
         if ($attempt -eq 1) {
             # Windows only lets the process that received the last input take the foreground.
-            # A synthetic Alt tap counts as input and lifts that lock.
-            [AgentctrlUi]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
-            [AgentctrlUi]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+            # A mouse move of zero distance counts as input and lifts that lock. A key would reach
+            # the app in front: Alt opens its menu or shows its shortcut letters.
+            [AgentctrlUi]::mouse_event(1, 0, 0, 0, [UIntPtr]::Zero)
         }
         [void][AgentctrlUi]::SetForegroundWindow($script:handle)
         if ([AgentctrlUi]::GetForegroundWindow() -eq $script:handle) { return $true }

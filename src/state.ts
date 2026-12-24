@@ -47,7 +47,7 @@ export class StateStore {
     mutation: (current: ControllerState) => Pick<ControllerState, "slotIds">,
   ): Promise<ControllerState> {
     let result = defaultControllerState();
-    this.#writeQueue = this.#writeQueue.then(async () => {
+    const write = this.#writeQueue.then(async () => {
       const next = mutation(await this.load());
       result = {
         schemaVersion: 1,
@@ -56,7 +56,9 @@ export class StateStore {
       };
       await writeJsonAtomic(this.#paths.stateFile, result);
     });
-    await this.#writeQueue;
+    // The caller sees a failed write; later writes still get their turn.
+    this.#writeQueue = write.catch(() => undefined);
+    await write;
     return result;
   }
 

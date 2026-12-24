@@ -7,9 +7,9 @@ the third card you see. That includes threads on a remote backend (a card whose 
 for example, `dev-vm`), which this PC's T3 server does not list. Cards inside a collapsed group
 such as **Working** are not visible, so they do not count.
 
-Threads on this PC come with everything T3's server knows about them: provider, state, and
-folders. A remote thread is known only from its card: its title, project, backend, pin, and the
-status word on the card, which sets the color of its key's top bar:
+The keys are drawn from the cards alone: title, project, backend, pin, and the status word on the
+card, which sets the color of the key's top bar. The bridge does not ask T3's server for them,
+because the server sends every thread it has on each request:
 
 | Card status | Key state |
 |---|---|
@@ -18,6 +18,13 @@ status word on the card, which sets the color of its key's top bar:
 | Failed | Failed |
 | Completed, Done | Completed |
 | none | Idle |
+
+A thread stopped by a usage limit shows as Failed, and an interrupted or cancelled thread takes
+whatever status its card shows, or Idle when it shows none.
+
+`agentctrl sessions` still asks the server, so its list has every active thread on this PC with its
+provider, state, folders, and T3 thread id. `--slots` returns only the four keys, as the Stream Deck
+plugin asks for them.
 
 Each key shows its card's project icon at the top left and provider icon at the top right, cut out
 of the card so they sit on the key's black background.
@@ -52,8 +59,9 @@ Settling a thread in T3 removes it from the keys; there is no separate agentctrl
 
 ## Opening a thread
 
-A key press opens the thread the key is showing, by its T3 thread id, so a reshuffle cannot redirect
-the press. Remote threads get an id made from their backend, project, and title. The bridge looks
+A key press opens the thread the key is showing, by an id made from its backend, project, and title,
+so a reshuffle cannot redirect the press. Keys ranked without a T3 window use the T3 thread id, which
+`agentctrl open-session` also takes. The bridge looks
 the id up in the list the keys were drawn from (refreshing it first only when it is more than five
 seconds old), and the key's tan open-thread bar moves to it at once. The bridge then:
 

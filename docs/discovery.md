@@ -26,7 +26,7 @@ orchestration:operate` explicitly. Revoked tokens return `401` with `session_rev
 - `GET /api/orchestration/shell?omitOlderSettled=true&omitIdleSubagents=true` returns all projects
   and threads. It requires the `x-t3-orchestration-protocol: 2` header and answers `400` without it.
   At discovery it returned about 1.6 MB for 674 threads in roughly 300 to 400 ms; agentctrl caches it
-  for two seconds.
+  for two seconds and reads the keys from the sidebar instead while T3 has a window.
 - Thread fields used: `status`, `pendingRuntimeRequest`, `hasActionableProposedPlan`,
   `lastErrorClass`, `usageLimitResetAt`, `settledOverride`, `settledAt`, `snoozedUntil`, `pinnedAt`,
   `lineage.parentThreadId`, `worktreePath`, `providerInstanceId`, `updatedAt`.

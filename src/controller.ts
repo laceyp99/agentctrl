@@ -59,9 +59,13 @@ export class AgentController {
     this.dispatcher.register("authorize", async (request) => this.#authorize(request));
   }
 
-  /** `--images` adds each card's icons; the Stream Deck plugin asks for them. */
+  /**
+   * `--slots` leaves out the full thread list, which skips T3's server while the sidebar can be read.
+   * `--images` adds each card's icons. The Stream Deck plugin asks for both.
+   */
   async #sessions(request: CommandRequest) {
-    const result = await this.#aggregator.refresh();
+    const slotsOnly = request.options.slots === true;
+    const result = await (slotsOnly ? this.#aggregator.refreshSlots() : this.#aggregator.refresh());
     const images = request.options.images === true;
     return {
       activeSessionId: result.activeSessionId,
@@ -71,7 +75,7 @@ export class AgentController {
         unread: entry.unread,
         ...(images ? { projectIcon: entry.projectIcon, providerIcon: entry.providerIcon } : {}),
       })),
-      all: result.all,
+      ...(slotsOnly ? {} : { all: result.all }),
       refreshedAt: result.refreshedAt,
     };
   }
