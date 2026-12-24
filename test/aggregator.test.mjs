@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -14,14 +14,15 @@ async function withAggregator(listSessions, run) {
   const directory = await mkdtemp(join(tmpdir(), "agentctrl-aggregate-"));
   const paths = resolveAgentctrlPaths(directory);
   try {
-    await run(new SessionAggregator({
+    const aggregator = new SessionAggregator({
       adapter: { listSessions },
       platform: { readT3Sidebar: async () => null },
       stateStore: new StateStore(paths, nullLogger),
       config: defaultConfig(),
       paths,
       logger: nullLogger,
-    }));
+    });
+    await run(aggregator, paths);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -37,6 +38,13 @@ test("four slots come from one ranking and the rest stay in the full list", asyn
     assert.deepEqual(result.slots.map((item) => item.session.id), ["e", "d", "c", "b"]);
     assert.equal(result.all.length, 5);
     assert.deepEqual(result.state.slotIds, ["e", "d", "c", "b"]);
+  });
+});
+
+test("the keys still get their threads when the slot assignment cannot be saved", async () => {
+  await withAggregator(async () => [session({ id: "shown" })], async (aggregator, paths) => {
+    await mkdir(`${paths.stateFile}.${process.pid}.tmp`);
+    assert.deepEqual((await aggregator.refresh()).slots.map((item) => item.session.id), ["shown"]);
   });
 });
 

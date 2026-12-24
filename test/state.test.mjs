@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -23,6 +23,17 @@ test("slot assignments persist without duplicates", async () => {
     await store.updateSlots(["a", "b", "a", "c", "d", "e"]);
     const reloaded = await new StateStore(paths, nullLogger).load();
     assert.deepEqual(reloaded.slotIds, ["a", "b", "c", "d"]);
+  });
+});
+
+test("a failed write does not stop later ones", async () => {
+  await withStore(async (store, paths) => {
+    const blocker = `${paths.stateFile}.${process.pid}.tmp`;
+    await mkdir(blocker);
+    await assert.rejects(store.updateSlots(["a"]));
+    await rmdir(blocker);
+    await store.updateSlots(["b"]);
+    assert.deepEqual((await store.load()).slotIds, ["b"]);
   });
 });
 

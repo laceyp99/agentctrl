@@ -104,7 +104,11 @@ export class SessionAggregator {
     const slotIds = slots.map((entry) => entry.session.id);
     const state = equalStrings(slotIds, previousState.slotIds)
       ? previousState
-      : await this.#stateStore.updateSlots(slotIds);
+      : await this.#stateStore.updateSlots(slotIds).catch((error: unknown) => {
+        // The saved slots only steady the ranking, so the keys can do without them.
+        this.#logger.warn("Saving the slot assignment failed.", { error: String(error) });
+        return previousState;
+      });
     return {
       slots,
       all: [...remote, ...ranked],
