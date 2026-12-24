@@ -130,8 +130,9 @@ as the icons show in T3's sidebar.
 ## Testing a checkout on the deck
 
 `npm.cmd run deck` builds the checkout it runs in, including uncommitted changes, points Stream
-Deck's plugin link at it, and restarts the plugin and bridge. The deck keeps its old version when
-the build fails. Give another checkout's path to switch to that one:
+Deck's plugin link at it, and restarts the plugin and bridge. It installs npm packages first
+when they are missing or the lockfile has changed. The deck keeps its old version when the install or
+build fails. Give another checkout's path to switch to that one:
 
 ```powershell
 npm.cmd run deck

@@ -34,7 +34,11 @@ $existing = Get-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue
 if ($existing -and -not $existing.LinkType) { throw "$link is a real folder, not a link; it was left alone." }
 
 foreach ($package in $Checkout, (Join-Path $Checkout 'streamdeck\plugin')) {
-    if (-not (Test-Path -LiteralPath (Join-Path $package 'node_modules'))) { Invoke-Npm $package ci }
+    # npm writes this file at the end of an install, so an older or missing one means the lockfile
+    # has changed since, for example after a pull or a branch switch.
+    $installed = Get-Item -LiteralPath (Join-Path $package 'node_modules\.package-lock.json') -Force -ErrorAction SilentlyContinue
+    $lockfile = Get-Item -LiteralPath (Join-Path $package 'package-lock.json')
+    if (-not $installed -or $installed.LastWriteTimeUtc -lt $lockfile.LastWriteTimeUtc) { Invoke-Npm $package ci }
 }
 Invoke-Npm $Checkout run build
 Invoke-Npm $Checkout run plugin:build

@@ -344,6 +344,7 @@ abstract class SessionSlotAction extends SingletonAction {
   }
 
   override onWillAppear(event: WillAppearEvent): void {
+    if (!event.action.isKey()) return;
     poller.subscribe(this.#slot, event.action.id, event.action);
   }
 
