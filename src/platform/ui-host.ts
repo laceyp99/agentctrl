@@ -2,7 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 
 import { AgentctrlError } from "../core/errors.js";
-import { nullLogger, type Logger } from "../logging.js";
+import { nullLogger, SLOW_REQUEST_MS, type Logger } from "../logging.js";
 
 const REQUEST_TIMEOUT_MS = 8_000;
 
@@ -97,7 +97,7 @@ export class UiHost {
     this.#pending.delete(message.id);
     clearTimeout(pending.timer);
     const durationMs = Math.round(performance.now() - pending.startedAt);
-    if (durationMs >= 250) this.#logger.info("T3 window request completed.", { operation: pending.operation, durationMs });
+    if (durationMs >= SLOW_REQUEST_MS) this.#logger.info("T3 window request completed.", { operation: pending.operation, durationMs });
     if (message.ok === true) {
       pending.resolve(message.data ?? null);
     } else {

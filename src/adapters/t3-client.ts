@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import type { AgentctrlConfig, AgentctrlPaths } from "../config.js";
 import { AgentctrlError } from "../core/errors.js";
-import type { Logger } from "../logging.js";
+import { SLOW_REQUEST_MS, type Logger } from "../logging.js";
 
 export interface T3Context {
   readonly config: AgentctrlConfig;
@@ -177,7 +177,7 @@ export class T3Client {
 
 function logSlowT3Request(context: T3Context, path: string, startedAt: number): void {
   const durationMs = performance.now() - startedAt;
-  if (durationMs < 250) return;
+  if (durationMs < SLOW_REQUEST_MS) return;
   context.logger.info("T3 request completed.", { path, durationMs: Math.round(durationMs) });
 }
 

@@ -122,7 +122,8 @@ agentctrl.cmd sessions --json
 The bridge exits when its compiled CLI changes; the next plugin request starts the new build.
 
 Local files live under `%LOCALAPPDATA%\agentctrl`. `secrets.json` holds the T3 token; do not share
-it. `agentctrl.log` records operational metadata only, never prompt text or token values. `icons`
+it. `agentctrl.log` records operational metadata only, never prompt text or token values;
+at 1 MB it moves to `agentctrl.log.old`, replacing the previous one. `icons`
 holds the last project icon seen for each project; deleting it is safe, and the keys fill it again
 as the icons show in T3's sidebar.
 

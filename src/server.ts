@@ -4,7 +4,7 @@ import { watchFile, unwatchFile } from "node:fs";
 import { jsonSuccess, type JsonFailure } from "./core/contract.js";
 import { toAgentctrlError } from "./core/errors.js";
 import { parseCommandLine, type CommandDispatcher } from "./dispatcher.js";
-import { nullLogger, type Logger } from "./logging.js";
+import { nullLogger, SLOW_REQUEST_MS, type Logger } from "./logging.js";
 
 export const AGENTCTRL_PIPE = "\\\\.\\pipe\\agentctrl";
 
@@ -70,7 +70,7 @@ async function dispatchLine(line: string, dispatcher: CommandDispatcher, logger:
     } satisfies JsonFailure;
   } finally {
     const durationMs = performance.now() - startedAt;
-    if (durationMs >= 250) {
+    if (durationMs >= SLOW_REQUEST_MS) {
       logger.info("Bridge command completed.", { command, durationMs: Math.round(durationMs) });
     }
   }
