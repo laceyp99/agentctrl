@@ -54,7 +54,8 @@ export function cardIsUnread(card: Pick<SidebarCard, "status">): boolean {
  * have no provider or folder and an id made from what the card shows.
  */
 export function sessionFromCard(card: SidebarCard, local: readonly Session[]): Session {
-  const known = local.find((session) => session.title === card.title && session.project === card.project);
+  const known = local.find((session) => session.title === card.title && session.project === card.project
+    && (session.environment === null || session.environment === card.environment));
   if (known) return { ...known, environment: card.environment };
   const status = CARD_STATES[card.status?.toLowerCase() ?? ""] ?? IDLE;
   return {

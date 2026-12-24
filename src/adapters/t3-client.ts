@@ -70,6 +70,8 @@ export interface T3Shell {
 }
 
 export interface T3EnvironmentDescriptor {
+  /** This backend's name, as T3's sidebar cards show it. */
+  readonly label?: string;
   readonly serverVersion: string;
   readonly orchestrationProtocolVersion: number;
 }

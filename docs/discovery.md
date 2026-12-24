@@ -12,8 +12,9 @@ diagnose. It omits credentials, prompt text, and thread titles.
 - The server CLI lives in `resources\server.asar\apps\server\dist\bin.mjs` and runs under the app's
   Electron binary with `ELECTRON_RUN_AS_NODE=1`.
 - The running server advertises itself in `%USERPROFILE%\.t3\userdata\server-runtime.json`.
-- `GET /.well-known/t3/environment` needs no token and reports `serverVersion` and
-  `orchestrationProtocolVersion` (2 at discovery). `agentctrl doctor` warns when the protocol changes.
+- `GET /.well-known/t3/environment` needs no token and reports `label` (the backend name the sidebar cards
+  show), `serverVersion`, and `orchestrationProtocolVersion` (2 at discovery). `agentctrl doctor`
+  warns when the protocol changes.
 
 ### Authorization
 

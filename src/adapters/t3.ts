@@ -57,14 +57,18 @@ export class T3Adapter {
 
   /** Top-level threads that T3's sidebar shows: not settled, snoozed, archived, or deleted. */
   async listSessions(context: T3Context, now = new Date()): Promise<readonly Session[]> {
-    const shell = await this.#client.shell(context);
+    const [shell, environment] = await Promise.all([
+      this.#client.shell(context),
+      // The threads are still useful without the backend's name.
+      this.#client.environment(context).then((found) => found.label ?? null, () => null),
+    ]);
     const projects = new Map(shell.projects
       .filter((project) => !project.archivedAt)
       .map((project) => [project.id, project]));
     return shell.threads.flatMap((thread) => {
       const project = projects.get(thread.projectId);
       if (!project || !isActiveThread(thread, now)) return [];
-      return [normalizeT3Thread(thread, project)];
+      return [{ ...normalizeT3Thread(thread, project), environment }];
     });
   }
 
