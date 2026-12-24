@@ -127,6 +127,22 @@ at 1 MB it moves to `agentctrl.log.old`, replacing the previous one. `icons`
 holds the last project icon seen for each project; deleting it is safe, and the keys fill it again
 as the icons show in T3's sidebar.
 
+## Testing a checkout on the deck
+
+`npm.cmd run deck` builds the checkout it runs in, including uncommitted changes, points Stream
+Deck's plugin link at it, and restarts the plugin and bridge. The deck keeps its old version when
+the build fails. Give another checkout's path to switch to that one:
+
+```powershell
+npm.cmd run deck
+npm.cmd run deck -- C:\path\to\agentctrl
+```
+
+Switch back before deleting a worktree the deck runs from; without its files the plugin cannot start.
+
+`streamdeck restart` needs Stream Deck's developer mode. Without it, it reports success and the old
+plugin keeps running.
+
 ## Testing without the hardware
 
 `npm.cmd run plugin:simulate` builds the bridge and plugin, then plays the Stream Deck app's side
