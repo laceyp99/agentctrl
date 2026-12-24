@@ -504,21 +504,40 @@ function Show-ThreadList {
 function Invoke-OpenWorkflows {
     if (-not (Set-T3Foreground)) { return @{ opened = $false; reason = 'no-window' } }
     Close-Dialog
+    # The next dialog to show is taken for the palette, so one that ignores Esc must not be typed into.
+    if (Test-Dialog) { return @{ opened = $false; reason = 'no-palette' } }
     [System.Windows.Forms.SendKeys]::SendWait('^k')
     $palette = Wait-Element $DialogCondition
     if ($null -eq $palette) { return @{ opened = $false; reason = 'no-palette' } }
-    [System.Windows.Forms.SendKeys]::SendWait('Open workflows')
-    $entry = Wait-Element (New-And (New-Condition $Automation::ControlTypeProperty $ControlType::ListItem) (New-Condition $Automation::NameProperty 'Open workflows'))
-    if ($null -eq $entry) {
+    # Filled in directly: typed keys would go to another app if the user clicks on it meanwhile.
+    $search = Wait-Element (New-Condition $Automation::ControlTypeProperty $ControlType::ComboBox) $palette
+    if ($null -eq $search) {
+        Close-Dialog
+        return @{ opened = $false; reason = 'no-palette' }
+    }
+    $search.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('Open workflows')
+    # T3 replaces the entries as it filters them, and a click on one it is about to replace does
+    # nothing. Only the palette closing shows that the click counted.
+    $workflows = New-And (New-Condition $Automation::ControlTypeProperty $ControlType::ListItem) (New-Condition $Automation::NameProperty 'Open workflows')
+    $entry = $null
+    for ($attempt = 0; $attempt -lt 3 -and (Test-Dialog); $attempt++) {
+        $entry = Wait-Element $workflows $palette
+        if ($null -eq $entry) { break }
+        try { $entry.GetCurrentPattern($InvokePattern).Invoke() } catch [System.Windows.Automation.ElementNotAvailableException] { continue }
+        $deadline = [DateTime]::UtcNow.AddMilliseconds(800)
+        while ([DateTime]::UtcNow -lt $deadline -and (Test-Dialog)) { Start-Sleep -Milliseconds 20 }
+    }
+    if ($null -eq $entry -or (Test-Dialog)) {
         Close-Dialog
         return @{ opened = $false; reason = 'not-listed' }
     }
-    $entry.GetCurrentPattern($InvokePattern).Invoke()
-    # The page hides the sidebar as it opens. Showing it again keeps the threads in reach and the
-    # keys live. It stays shown when the page was open with it already.
-    $deadline = [DateTime]::UtcNow.AddMilliseconds(700)
-    while ([DateTime]::UtcNow -lt $deadline -and ((Test-Dialog) -or $null -ne (Get-ThreadList))) { Start-Sleep -Milliseconds 20 }
-    if (Show-Sidebar) { Wait-ThreadList }
+    # The page hides the sidebar a moment after it opens. Showing it again keeps the threads in reach
+    # and the keys live. It stays shown when the page was open with it already.
+    $deadline = [DateTime]::UtcNow.AddMilliseconds(1500)
+    do {
+        if (Show-Sidebar) { Wait-ThreadList; break }
+        Start-Sleep -Milliseconds 20
+    } while ([DateTime]::UtcNow -lt $deadline)
     return @{ opened = $true; reason = $null }
 }
 
@@ -552,7 +571,7 @@ function Invoke-Sidebar($Request) {
     $cards = New-Object System.Collections.Generic.List[object]
     foreach ($row in @($sections | Where-Object { $_.id -ceq $wanted -and $_.expanded } | ForEach-Object { $_.rows })) {
         if ($cards.Count -ge $limit) { break }
-        $row = $row.GetUpdatedCache($CardCache)
+        try { $row = $row.GetUpdatedCache($CardCache) } catch [System.Windows.Automation.ElementNotAvailableException] { continue }
         $cached = $row.Cached
         if ($null -eq $cached.Name -or $null -eq $cached.ClassName) { continue }
         $card = @{ name = $cached.Name; rect = $cached.BoundingRectangle; texts = New-Object System.Collections.Generic.List[object]; pinned = $false; active = $cached.ClassName.Contains('bg-sidebar-row-active'); grouped = $wanted.StartsWith('group:') }
@@ -625,9 +644,9 @@ function Invoke-ReadReasoning {
     return Get-ComposerState $picker.Current.Name
 }
 
-function Wait-Element($Condition) {
+function Wait-Element($Condition, $In = $script:window) {
     for ($attempt = 0; $attempt -lt 60; $attempt++) {
-        $element = $script:window.FindFirst($Scope::Descendants, $Condition)
+        $element = $In.FindFirst($Scope::Descendants, $Condition)
         if ($null -ne $element) { return $element }
         Start-Sleep -Milliseconds 10
     }

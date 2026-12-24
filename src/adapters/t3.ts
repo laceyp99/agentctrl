@@ -105,7 +105,7 @@ export class T3Adapter {
     if (result.opened) return { action: "workflows", message: "Opened T3's Workflows page.", verified: false };
     const reasons: Record<string, string> = {
       "no-window": "T3 Code does not have a focusable window.",
-      "no-palette": "T3's command palette did not open. T3 ignores its key while a terminal has focus.",
+      "no-palette": "T3's command palette did not open. T3 ignores its key while a terminal has focus or another dialog is open.",
       "not-listed": "T3's command palette has no Open workflows entry. Workflows may be turned off in T3's settings.",
     };
     throw new AgentctrlError(
