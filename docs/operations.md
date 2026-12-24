@@ -23,7 +23,8 @@ The plugin draws the session keys and reasoning gauge. Run
 `npm run docs:images` redraws them after the artwork changes.
 
 Session keys follow the first four thread cards of the chosen section of T3's sidebar and refresh every
-three seconds. Without a Section dial on the deck they stay on the inbox.
+three seconds. They start on the inbox, and stay on the last section you chose
+when the deck shows no Section dial; collapsing that section in T3 returns them to the inbox.
 Each key is drawn by the plugin on black: the card's project icon (top left) and provider icon (top
 right), then two lines of text raised off the bottom edge: the project name, then the thread's
 title. A long project name is cut to fit. A title that does not fit scrolls left: it holds for two

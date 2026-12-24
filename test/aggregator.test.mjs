@@ -168,3 +168,56 @@ test("the keys return to the inbox when their section closes or disappears in T3
     await assert.rejects(aggregator.selectSection("working"), (error) => error.code === "NOT_FOUND");
   }, null, sidebar);
 });
+
+test("a group that could not be collapsed while T3 hid its list is collapsed once the list is back", async () => {
+  const sidebar = fakeSidebar();
+  await withAggregator(async () => [], async (aggregator) => {
+    await aggregator.selectSection("group:Setup");
+    const { setT3Section } = sidebar;
+    sidebar.setT3Section = async () => ({ found: false, changed: false });
+    await aggregator.selectSection("inbox");
+    sidebar.setT3Section = setT3Section;
+    assert.equal(sidebar.sections.get("group:Setup"), true);
+    await aggregator.refreshSlots();
+    assert.equal(sidebar.sections.get("group:Setup"), false);
+  }, null, sidebar);
+});
+
+test("a group T3 expanded for a request that failed is collapsed again", async () => {
+  const sidebar = fakeSidebar();
+  await withAggregator(async () => [], async (aggregator) => {
+    await aggregator.refreshSlots();
+    const { setT3Section } = sidebar;
+    sidebar.setT3Section = async (...request) => {
+      await setT3Section(...request);
+      throw new Error("timed out");
+    };
+    await assert.rejects(aggregator.selectSection("group:Setup"));
+    sidebar.setT3Section = setT3Section;
+    assert.equal((await aggregator.refreshSlots()).section, "inbox");
+    assert.equal(sidebar.sections.get("group:Setup"), false);
+  }, null, sidebar);
+});
+
+test("a section change keeps the drawn keys working but never brings the old section back", async () => {
+  const sidebar = fakeSidebar();
+  await withAggregator(async () => [], async (aggregator) => {
+    const [drawn] = (await aggregator.refreshSlots()).slots;
+    const read = sidebar.readT3Sidebar;
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    sidebar.readT3Sidebar = async (...request) => {
+      const answer = await read(...request);
+      await held;
+      return answer;
+    };
+    const old = aggregator.refreshSlots();
+    sidebar.readT3Sidebar = read;
+    await aggregator.selectSection("working");
+    assert.equal(await aggregator.find(drawn.session.id), drawn.session, "a key still showing the inbox opens its thread");
+    const next = aggregator.refreshSlots();
+    release();
+    assert.deepEqual([(await old).section, (await next).section], ["inbox", "working"]);
+    assert.equal((await aggregator.getSlot(1)).title, "in working");
+  }, null, sidebar);
+});
