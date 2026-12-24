@@ -91,13 +91,14 @@ export class SessionAggregator {
       this.#stateStore.load(),
     ]);
     const ranked = rankSessions(sessions, { previousSlotIds: previousState.slotIds });
+    const projectIcons = cards ? await this.#projectIcons.iconsFor(cards) : [];
     const slots: SlotEntry[] = cards
-      ? await Promise.all(cards.map(async (card) => ({
+      ? cards.map((card, index) => ({
         session: sessionFromCard(card, ranked),
-        projectIcon: await this.#projectIcons.iconFor(card),
+        projectIcon: projectIcons[index] ?? null,
         providerIcon: card.providerIcon,
         unread: cardIsUnread(card),
-      })))
+      }))
       : ranked.slice(0, SESSION_SLOT_COUNT).map((session) => ({ session, projectIcon: null, providerIcon: null, unread: false }));
     const remote = slots.map((entry) => entry.session).filter((session) => !ranked.some((known) => known.id === session.id));
     const activeIndex = cards?.findIndex((card) => card.active) ?? -1;
