@@ -11,7 +11,7 @@
     "pack": "streamdeck pack ../com.patrick.agentctrl.sdPlugin"
   },
   "dependencies": {
-    "@elgato/streamdeck": "^2.1.0"
+    "@elgato/streamdeck": "^3.0.9"
   },
   "devDependencies": {
     "@elgato/cli": "^1.10.8",
