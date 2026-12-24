@@ -29,12 +29,3 @@ export interface Session {
   readonly pinned: boolean;
   readonly updatedAt: string;
 }
-
-export function normalizeSafeLabel(value: string | null | undefined, maxLength = 48): string {
-  const normalized = (value ?? "")
-    .replace(/[\r\n\t]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (normalized.length <= maxLength) return normalized;
-  return `${normalized.slice(0, Math.max(0, maxLength - 1)).trimEnd()}…`;
-}

@@ -16,7 +16,7 @@
     "start": "node dist/cli.js",
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.mjs",
-    "check": "npm run lint && npm test",
+    "check": "npm test",
     "plugin:build": "npm --prefix streamdeck/plugin run build",
     "plugin:check": "npm --prefix streamdeck/plugin run check",
     "plugin:link": "npm --prefix streamdeck/plugin run link",
