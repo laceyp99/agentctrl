@@ -71,6 +71,17 @@ test("slots follow T3's sidebar, including threads on a remote backend", async (
   });
 });
 
+test("a remote thread keeps its own id when a local thread has the same title and project", async () => {
+  const local = session({ id: "local", environment: "PC" });
+  await withController([local], [card({ environment: "dev-vm" }), card()], async ({ dispatch }) => {
+    const listed = await dispatch("sessions");
+    const [remote, mine] = listed.slots.map((slot) => slot.session);
+    assert.equal(remote.environment, "dev-vm");
+    assert.notEqual(remote.id, "local");
+    assert.equal(mine.id, "local");
+  });
+});
+
 test("a slot is unread only while T3's card says Completed", async () => {
   const seen = session({ id: "seen", state: "completed", title: "Seen result" });
   const unseen = session({ id: "unseen", state: "completed", title: "New result" });

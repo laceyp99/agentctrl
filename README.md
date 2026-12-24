@@ -80,6 +80,9 @@ npm.cmd run check
 npm.cmd run plugin:check
 ```
 
+GitHub runs both on every pull request. `npm.cmd run deck` puts the checkout you are in on your
+Stream Deck; see [operations](docs/operations.md#testing-a-checkout-on-the-deck).
+
 The root suite covers the T3 client and adapter, ranking, state, the T3 window
 helper client, controller commands, and the plugin's pipe client. The plugin check type-checks, bundles, and validates the
 Stream Deck manifest.

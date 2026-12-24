@@ -18,7 +18,7 @@ export interface Session {
   readonly title: string;
   /** T3 project title, as shown after the comma in T3's sidebar rows. */
   readonly project: string;
-  /** The backend named on the thread's sidebar card, when the card was read. */
+  /** The backend the thread runs on, as T3 names it; null when T3 did not say. */
   readonly environment: string | null;
   readonly worktreePath: string | null;
   readonly workspaceRoot: string | null;
@@ -28,13 +28,4 @@ export interface Session {
   /** Pinned in T3's sidebar. */
   readonly pinned: boolean;
   readonly updatedAt: string;
-}
-
-export function normalizeSafeLabel(value: string | null | undefined, maxLength = 48): string {
-  const normalized = (value ?? "")
-    .replace(/[\r\n\t]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (normalized.length <= maxLength) return normalized;
-  return `${normalized.slice(0, Math.max(0, maxLength - 1)).trimEnd()}…`;
 }

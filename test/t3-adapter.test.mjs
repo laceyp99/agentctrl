@@ -4,9 +4,9 @@ import test from "node:test";
 import { T3Adapter } from "../dist/adapters/t3.js";
 import { session, shellProject, shellThread } from "./fixtures.mjs";
 
-function adapter({ threads = [], projects = [shellProject()], platform = {} } = {}) {
+function adapter({ threads = [], projects = [shellProject()], platform = {}, environment = async () => ({ label: "PC" }) } = {}) {
   return new T3Adapter({
-    client: { shell: async () => ({ schemaVersion: 2, snapshotSequence: 1, projects, threads }) },
+    client: { shell: async () => ({ schemaVersion: 2, snapshotSequence: 1, projects, threads }), environment },
     platform,
     runner: { start: () => undefined },
     executable: "C:\\missing\\T3 Code (Nightly).exe",
@@ -34,6 +34,14 @@ test("T3 sessions are the sidebar's active top-level threads", async () => {
   assert.deepEqual(sessions.map((item) => item.id), ["active", "reopened", "woke"]);
   assert.equal(sessions[0].project, "repo");
   assert.equal(sessions[0].workspaceRoot, "C:\\repo");
+});
+
+test("T3 sessions name their backend, and still load when T3 does not say", async () => {
+  const threads = [shellThread()];
+  const named = await adapter({ threads }).listSessions(context);
+  assert.equal(named[0].environment, "PC");
+  const unnamed = await adapter({ threads, environment: async () => { throw new Error("offline"); } }).listSessions(context);
+  assert.deepEqual(unnamed.map((item) => [item.id, item.environment]), [["thread-one", null]]);
 });
 
 test("T3 thread state comes from shell status, requests, plans, and error class", async () => {
