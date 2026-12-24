@@ -223,17 +223,17 @@ function Invoke-Open($Request) {
         Show-ThreadList
         $rows = Find-Rows $Request.title $Request.project
     }
-    $expanded = $null
-    if ($rows.Count -eq 0) {
-        # Collapsed sections hide their rows; the large "Settled" section is skipped.
-        foreach ($section in @(Get-Sections | Where-Object { -not $_.expanded -and $_.id -ne 'settled' })) {
-            [void](Set-Section $section.id $true)
-            $rows = Find-Rows $Request.title $Request.project
-            if ($rows.Count -gt 0) { $expanded = $section.id; break }
-            [void](Set-Section $section.id $false)
-        }
-    }
+    $expanded = @()
     try {
+        if ($rows.Count -eq 0) {
+            # Collapsed sections hide their rows; the large "Settled" section is skipped. All of them
+            # are searched at once, so a thread with the same title in another one is not taken for it.
+            foreach ($section in @(Get-Sections | Where-Object { -not $_.expanded -and $_.id -ne 'settled' })) {
+                $expanded += $section.id
+                [void](Set-Section $section.id $true)
+            }
+            if ($expanded.Count -gt 0) { $rows = Find-Rows $Request.title $Request.project }
+        }
         if ($rows.Count -eq 0) { return @{ opened = $false; reason = 'not-in-sidebar' } }
         if ($rows.Count -gt 1) { return @{ opened = $false; reason = 'ambiguous' } }
         $previous = Get-PickerName
@@ -251,7 +251,7 @@ function Invoke-Open($Request) {
         }
         return @{ opened = $true; reason = $null }
     } finally {
-        if ($expanded) { [void](Set-Section $expanded $false) }
+        foreach ($id in $expanded) { [void](Set-Section $id $false) }
     }
 }
 
@@ -454,6 +454,8 @@ function Test-Dialog {
 
 function Close-Dialog {
     if (-not (Test-Dialog)) { return }
+    # Esc goes to the window in front, and the user may have clicked on another one.
+    if (-not (Set-T3Foreground)) { return }
     [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
     for ($attempt = 0; $attempt -lt 30 -and (Test-Dialog); $attempt++) { Start-Sleep -Milliseconds 15 }
 }
@@ -506,30 +508,32 @@ function Invoke-OpenWorkflows {
     Close-Dialog
     # The next dialog to show is taken for the palette, so one that ignores Esc must not be typed into.
     if (Test-Dialog) { return @{ opened = $false; reason = 'no-palette' } }
+    # Shown first, so that finding it hidden further down means the page has hidden it.
+    [void](Show-Sidebar)
+    if (-not (Set-T3Foreground)) { return @{ opened = $false; reason = 'no-window' } }
     [System.Windows.Forms.SendKeys]::SendWait('^k')
     $palette = Wait-Element $DialogCondition
     if ($null -eq $palette) { return @{ opened = $false; reason = 'no-palette' } }
-    # Filled in directly: typed keys would go to another app if the user clicks on it meanwhile.
-    $search = Wait-Element (New-Condition $Automation::ControlTypeProperty $ControlType::ComboBox) $palette
-    if ($null -eq $search) {
+    try {
+        # Filled in directly: typed keys would go to another app if the user clicks on it meanwhile.
+        $search = Wait-Element (New-Condition $Automation::ControlTypeProperty $ControlType::ComboBox) $palette
+        if ($null -eq $search) { return @{ opened = $false; reason = 'no-palette' } }
+        $search.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('Open workflows')
+        # T3 replaces the entries as it filters them, and a click on one it is about to replace does
+        # nothing. Only the palette closing shows that the click counted.
+        $workflows = New-And (New-Condition $Automation::ControlTypeProperty $ControlType::ListItem) (New-Condition $Automation::NameProperty 'Open workflows')
+        $entry = $null
+        for ($attempt = 0; $attempt -lt 3 -and (Test-Dialog); $attempt++) {
+            $entry = Wait-Element $workflows $palette
+            if ($null -eq $entry) { break }
+            try { $entry.GetCurrentPattern($InvokePattern).Invoke() } catch [System.Windows.Automation.ElementNotAvailableException] { continue }
+            $deadline = [DateTime]::UtcNow.AddMilliseconds(800)
+            while ([DateTime]::UtcNow -lt $deadline -and (Test-Dialog)) { Start-Sleep -Milliseconds 20 }
+        }
+        if ($null -eq $entry -or (Test-Dialog)) { return @{ opened = $false; reason = 'not-listed' } }
+    } finally {
+        # An open palette hides the thread list.
         Close-Dialog
-        return @{ opened = $false; reason = 'no-palette' }
-    }
-    $search.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('Open workflows')
-    # T3 replaces the entries as it filters them, and a click on one it is about to replace does
-    # nothing. Only the palette closing shows that the click counted.
-    $workflows = New-And (New-Condition $Automation::ControlTypeProperty $ControlType::ListItem) (New-Condition $Automation::NameProperty 'Open workflows')
-    $entry = $null
-    for ($attempt = 0; $attempt -lt 3 -and (Test-Dialog); $attempt++) {
-        $entry = Wait-Element $workflows $palette
-        if ($null -eq $entry) { break }
-        try { $entry.GetCurrentPattern($InvokePattern).Invoke() } catch [System.Windows.Automation.ElementNotAvailableException] { continue }
-        $deadline = [DateTime]::UtcNow.AddMilliseconds(800)
-        while ([DateTime]::UtcNow -lt $deadline -and (Test-Dialog)) { Start-Sleep -Milliseconds 20 }
-    }
-    if ($null -eq $entry -or (Test-Dialog)) {
-        Close-Dialog
-        return @{ opened = $false; reason = 'not-listed' }
     }
     # The page hides the sidebar a moment after it opens. Showing it again keeps the threads in reach
     # and the keys live. It stays shown when the page was open with it already.

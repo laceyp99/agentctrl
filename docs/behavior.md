@@ -16,7 +16,8 @@ T3 moves a thread from Working to the top of the inbox when it needs you. Thread
 and **Settled**, and groups there, never get keys.
 
 T3 leaves the cards of a collapsed section out of its window. Choosing one therefore expands it in T3,
-and leaving it collapses it again; a section you had open stays open. While a group is collapsed,
+and leaving it collapses it again; a section you had open stays open. A bridge restart forgets which
+sections it expanded, so one it had open then stays open. While a group is collapsed,
 nothing on the deck shows that one of its threads needs you. When the chosen section is collapsed in
 T3 or goes away, the keys return to the inbox. The choice lasts as long as the bridge runs.
 
@@ -84,8 +85,8 @@ seconds old), and the key's tan open-thread bar moves to it at once. The bridge 
 1. Restores and focuses the T3 window.
 2. Finds the sidebar row named `<title>, <project>` (`<title>, Working, <project>` while the thread
    is busy) and clicks it through UI Automation.
-3. If the row is hidden in a collapsed section, such as **Working** or a thread group, expands that
-   section, clicks the row, and collapses it again. The **Settled** section is never expanded.
+3. If the row is hidden in a collapsed section, such as **Working** or a thread group, expands the
+   collapsed sections, clicks the row, and collapses them again. The **Settled** section is never expanded.
 4. Waits until T3's window title reads `<project> / <title>` and the composer has switched, so a dial
    turn right after the press reaches the opened thread. T3 takes roughly 0.3 to 0.7 seconds to show
    a thread; agentctrl's own part takes a few milliseconds.

@@ -136,16 +136,16 @@ export class SessionAggregator {
     return [...this.#expanded].filter((id) => id !== this.#section && id !== this.#selecting);
   }
 
-  /** While T3 hides its list or does not answer, the section stays open until a later sidebar read. */
+  /** T3 can hide its list, ignore the request, or not answer, so `#tidy` checks on the next sidebar read. */
   async #collapse(id: string): Promise<void> {
     try {
-      if ((await this.#platform.setT3Section(id, false)).found) this.#expanded.delete(id);
+      await this.#platform.setT3Section(id, false);
     } catch (error) {
       this.#logger.warn("Collapsing a T3 sidebar section failed.", { error: String(error) });
     }
   }
 
-  /** Catches up on sections that could not be collapsed when the keys left them. */
+  /** Forgets the sections T3 shows collapsed, and retries those still open after the keys left them. */
   async #tidy(sections: readonly SidebarSection[]): Promise<void> {
     for (const { id, expanded } of sections) if (!expanded) this.#expanded.delete(id);
     for (const id of this.#leftOpen()) {

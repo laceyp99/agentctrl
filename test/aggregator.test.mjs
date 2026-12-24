@@ -169,12 +169,12 @@ test("the keys return to the inbox when their section closes or disappears in T3
   }, null, sidebar);
 });
 
-test("a group that could not be collapsed while T3 hid its list is collapsed once the list is back", async () => {
+for (const [cause, found] of [["T3 hid its list", false], ["T3 ignored the request", true]]) test(`a group left open because ${cause} is collapsed on the next read`, async () => {
   const sidebar = fakeSidebar();
   await withAggregator(async () => [], async (aggregator) => {
     await aggregator.selectSection("group:Setup");
     const { setT3Section } = sidebar;
-    sidebar.setT3Section = async () => ({ found: false, changed: false });
+    sidebar.setT3Section = async () => ({ found, changed: found });
     await aggregator.selectSection("inbox");
     sidebar.setT3Section = setT3Section;
     assert.equal(sidebar.sections.get("group:Setup"), true);
