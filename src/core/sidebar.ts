@@ -17,6 +17,26 @@ export interface SidebarCard {
   readonly providerIcon: string | null;
 }
 
+/** A part of T3's sidebar the keys can show: the inbox, Working, or one of the user's thread groups. */
+export interface SidebarSection {
+  /** `inbox`, `working`, or `group:<name>`. */
+  readonly id: string;
+  readonly name: string;
+  /** How many threads T3 says it holds, also while it is collapsed. */
+  readonly count: number;
+  readonly expanded: boolean;
+}
+
+export const INBOX_SECTION = "inbox";
+
+export interface Sidebar {
+  /** T3 is not showing its thread list, as on the Workflows page, so this is the last one read. */
+  readonly stale: boolean;
+  readonly sections: readonly SidebarSection[];
+  /** The first cards of the section that was asked for; none while it is collapsed. */
+  readonly cards: readonly SidebarCard[];
+}
+
 interface CardState {
   readonly state: SessionState;
   readonly reason: string | null;

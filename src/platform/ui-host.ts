@@ -45,7 +45,7 @@ export class UiHost {
         this.#stop(new AgentctrlError("TIMEOUT", `The T3 window helper did not answer '${operation}' in time.`));
       }, this.#timeoutMs);
       this.#pending.set(id, { operation, startedAt: performance.now(), resolve, reject, timer });
-      child.stdin.write(`${asciiJson({ id, op: operation, ...fields })}\n`);
+      child.stdin.write(`${asciiJson({ ...fields, id, op: operation })}\n`);
     });
   }
 

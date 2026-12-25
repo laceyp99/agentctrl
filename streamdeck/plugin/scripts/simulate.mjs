@@ -16,8 +16,9 @@ const DEVICE = "agentctrl-simulator";
 const STARTUP_TIMEOUT_MS = 20_000;
 const STEP_TIMEOUT_MS = 45_000;
 const SETTLE_MS = 400;
+const SILENT_STEP_MS = 1_500;
 
-// Mirrors the layout in docs/operations.md; Launch T3 takes the spare key.
+// Mirrors the layout in docs/operations.md; Open Workflows takes the spare key.
 const LAYOUT = [
   { name: "slot1", action: "session-slot-1", controller: "Keypad", column: 0, row: 0 },
   { name: "slot2", action: "session-slot-2", controller: "Keypad", column: 1, row: 0 },
@@ -26,9 +27,13 @@ const LAYOUT = [
   { name: "launch", action: "launch-t3", controller: "Keypad", column: 0, row: 1 },
   { name: "focus", action: "focus-t3", controller: "Keypad", column: 1, row: 1 },
   { name: "new", action: "new-session", controller: "Keypad", column: 2, row: 1 },
-  { name: "dial", action: "reasoning", controller: "Encoder", column: 0, row: 0 },
+  { name: "workflows", action: "open-workflows", controller: "Keypad", column: 3, row: 1 },
+  { name: "section", action: "section", controller: "Encoder", column: 2, row: 0 },
+  { name: "dial", action: "reasoning", controller: "Encoder", column: 3, row: 0 },
 ];
 const KEY_NAMES = LAYOUT.filter((item) => item.controller === "Keypad").map((item) => item.name);
+
+const DIAL_NAMES = LAYOUT.filter((item) => item.controller === "Encoder").map((item) => item.name);
 
 const USAGE = `Usage: npm run plugin:simulate -- [steps...] [--verbose] [--save-images=<folder>]
 
@@ -38,9 +43,11 @@ Steps run in order, each waiting for the plugin to finish:
   turn:<n>      turn the reasoning dial n ticks in one event (for example turn:1, turn:-2)
   spin:<n>      flick the dial: n one-tick events 30 ms apart, like a fast spin
   dial-press    press the reasoning dial (reset to the model's default)
+  section:<n>   turn the section dial n one-tick events 30 ms apart
+  section-press press the section dial (back to the inbox)
   wait:<ms>     keep watching for a while
 
-press, turn and dial-press act on your real T3 window, exactly like the hardware.
+press, turn, section and the dial presses act on your real T3 window, exactly like the hardware.
 --verbose also shows the plugin's background polls and its own output.
 --save-images=<folder> writes each image the plugin sends, as <key>.svg or <key>.png.
 Exits with 1 if the plugin alerts, shows Offline, crashes, or a step times out.`;
@@ -86,6 +93,9 @@ function parseStep(text) {
   const spin = /^spin:([+-]?\d+)$/.exec(text);
   if (spin && Number(spin[1]) !== 0) return { kind: "spin", ticks: Number(spin[1]), text };
   if (text === "dial-press") return { kind: "dial-press", text };
+  const section = /^section:([+-]?\d+)$/.exec(text);
+  if (section && Number(section[1]) !== 0) return { kind: "spin", dial: "section", ticks: Number(section[1]), text };
+  if (text === "section-press") return { kind: "dial-press", dial: "section", text };
   const wait = /^wait:(\d+)$/.exec(text);
   if (wait) return { kind: "wait", milliseconds: Number(wait[1]), text };
   throw new Error(`Unknown step '${text}'.\n\n${USAGE}`);
@@ -176,6 +186,8 @@ function handleMessage(message, names, onRegister) {
           pieces.set(match[1], [...(pieces.get(match[1]) ?? []), unescapeXml(match[2])]);
         }
         const lines = [...pieces.values()].map((parts) => parts.join(" "));
+        const dim = bytes.toString("utf8").includes('fill-opacity="0.6"');
+        if (dim) lines.push("(dimmed)");
         const title = lines.join("\n");
         if (lines.length > 0 && title.includes("Offline")) fail(`${name} shows Offline (the plugin could not reach the bridge)`);
         const icons = (bytes.toString("utf8").match(/<image /g) ?? []).length;
@@ -215,15 +227,20 @@ function describeFeedback(key, value, name) {
       const extension = header.includes("svg") ? "svg" : "png";
       void mkdir(imageFolder, { recursive: true }).then(() => writeFile(join(imageFolder, `${name}-${key}.${extension}`), Buffer.from(data, "base64")));
     }
-    return "image";
+    const words = header.includes("svg") ? [...Buffer.from(data, "base64").toString("utf8").matchAll(/<text[^>]*>([^<]*)<\/text>/g)] : [];
+    const dim = words.length > 0 && Buffer.from(data, "base64").toString("utf8").includes('<g opacity="0.4">') ? " (dimmed)" : "";
+    return words.length > 0 ? `"${words.map((match) => unescapeXml(match[1])).join(" / ")}"${dim}` : "image";
   }
   const settings = Object.entries(item).filter(([setting]) => setting !== "value").map(([setting, detail]) => `${setting} ${detail}`);
   return settings.length > 0 ? `${text} (${settings.join(", ")})` : text;
 }
 
 async function settle(step, requestsBefore) {
+  const begin = performance.now();
+  // The section dial asks the bridge for nothing when it comes to rest where it started.
+  const mayBeSilent = () => step.dial === "section" && performance.now() - begin >= SILENT_STEP_MS;
   const finished = await waitFor(
-    () => bridge.requests > requestsBefore
+    () => (bridge.requests > requestsBefore || mayBeSilent())
       && bridge.inFlight === 0
       && performance.now() - bridge.lastActivity >= SETTLE_MS,
     STEP_TIMEOUT_MS,
@@ -236,7 +253,7 @@ async function finish() {
   finishing = true;
   console.log("\n== result");
   for (const [name, shown] of display) {
-    const value = name === "dial" ? shown.feedback : shown.title?.replaceAll("\n", " / ");
+    const value = DIAL_NAMES.includes(name) ? shown.feedback : shown.title?.replaceAll("\n", " / ");
     if (value != null) console.log(`  ${name.padEnd(10)}${value}`);
   }
   console.log(`  alerts    ${alerts.length ? alerts.join(", ") : "none"}`);
@@ -323,14 +340,14 @@ async function main() {
   }));
 
   for (const item of LAYOUT) send("willAppear", item, { controller: item.controller });
-  // Only the session keys and the dial draw anything; the other keys keep their manifest titles.
+  // Only the session keys and the dials draw anything; the other keys keep their manifest titles.
   const drawn = () => [...display].every(([name, shown]) => (
-    name === "dial" ? shown.feedback !== null : !name.startsWith("slot") || shown.title !== null
+    DIAL_NAMES.includes(name) ? shown.feedback !== null : !name.startsWith("slot") || shown.title !== null
   ));
   if (!await waitFor(drawn, STARTUP_TIMEOUT_MS)) fail("the session keys or dial never drew anything");
 
-  const dial = LAYOUT.find((item) => item.name === "dial");
   for (const step of steps) {
+    const dial = LAYOUT.find((item) => item.name === (step.dial ?? "dial"));
     console.log(`\n== ${step.text}`);
     if (step.kind === "wait") {
       await delay(step.milliseconds);

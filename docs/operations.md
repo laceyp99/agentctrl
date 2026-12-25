@@ -12,16 +12,19 @@ rest of your profile is preserved. This layout is a starting point; any key work
 | Key 1 | Launch T3 |
 | Key 2 | Focus T3 |
 | Key 3 | New Session |
-| Key 4 | Optional Murmur dictation hotkey (configured separately in Stream Deck) |
+| Key 4 | Open Workflows, or an optional Murmur dictation hotkey (configured separately in Stream Deck) |
 | Keys 5-8 | Session Slots 1 to 4 |
-| Dials 1-3 | Unassigned |
+| Dials 1-2 | Unassigned |
+| Dial 3 | Section |
 | Dial 4 | Reasoning |
 
 The deck illustration uses a saved set of thread keys with example status bars.
 The plugin draws the session keys and reasoning gauge. Run
 `npm run docs:images` redraws them after the artwork changes.
 
-Session keys follow the first four thread cards in T3's sidebar and refresh every three seconds.
+Session keys follow the first four thread cards of the chosen section of T3's sidebar and refresh every
+three seconds. They start on the inbox, and stay on the last section you chose
+when the deck shows no Section dial; collapsing that section in T3 returns them to the inbox.
 Each key is drawn by the plugin on black: the card's project icon (top left) and provider icon (top
 right), then two lines of text raised off the bottom edge: the project name, then the thread's
 title. A long project name is cut to fit. A title that does not fit scrolls left: it holds for two
@@ -48,9 +51,12 @@ Failed and waiting beat tan because you may be looking at another app. Pinned th
 of their own; they fill the first slots. A slot with no thread shows **Empty**, and every key shows
 **Offline** while the plugin cannot reach the bridge.
 
+While T3 hides its thread list, as on its Settings page or a Workflows page opened in T3 itself, the keys and the Section dial
+dim and keep the last threads. Pressing a dimmed key still opens its thread.
+
 ## Controls
 
-![Each control: a session key, the Focus, New, and Launch keys, and the reasoning dial's touch strip](images/controls.svg)
+![Each control: a session key, the Focus, New, Launch, and Workflows keys, and the two dials' touch strips](images/controls.svg)
 
 - A session key moves the tan bar to itself at once, opens its thread by clicking the matching card
   in T3's sidebar, then records it as the selected session. T3 shows the thread within about a
@@ -61,6 +67,17 @@ of their own; they fill the first slots. A slot with no thread shows **Empty**, 
   T3's `Ctrl+N` opens a project picker instead, and while any dialog like it is open T3 hides its
   sidebar, so the session keys keep showing the last cards they read. Pressing a session key closes
   the dialog first.
+- Open Workflows opens T3's Workflows page. T3 has no shortcut for it, so the bridge brings T3 forward
+  and picks **Open workflows** in the command palette, which shows for a moment. T3 hides its sidebar on
+  that page, so the key shows it again and the session keys stay usable. The key alerts when a
+  T3 terminal has focus, which keeps `Ctrl+K` for itself, or when workflows are turned off in T3.
+- The Section dial picks the threads the session keys show: the inbox, Working, or one of your thread
+  groups. Turning moves the wheel on its touch strip at once, and the keys follow when the dial rests,
+  so a spin only opens the last group. Pressing it returns to the inbox. A collapsed group opens in
+  T3's sidebar while the keys show it.
+
+![The section dial's strip on Inbox, Working, and a group, dimmed while T3 catches up, fully dimmed while T3 hides its list, and offline](images/section-dial.svg)
+
 - The Reasoning dial steps through the open thread's model levels and shows each new level at once.
   With step keys bound (below), T3 follows in about 0.1 seconds without opening its model picker;
   otherwise the picker flashes open and T3 follows about half a second later. Pressing the dial resets
@@ -75,7 +92,7 @@ of their own; they fill the first slots. A slot with no thread shows **Empty**, 
 
 ![The dial's touch strip in green at Medium, orange at High, red at Max, purple at Ultra, with the level dimmed while T3 catches up, and fully dimmed while T3 shows no chat](images/reasoning-dial.svg)
 
-The Focus, Launch, and New keys are black with one accent color each, to
+The Focus, Launch, New, and Workflows keys are black with one accent color each, to
 match the session keys. Stream Deck reads the plugin's images and the dial layout when the
 app starts, so restart the Stream Deck app after updating the plugin to see changed artwork.
 
@@ -162,15 +179,17 @@ npm.cmd run plugin:simulate -- press:slot2 dial-press --verbose
 
 | Step | Effect |
 |---|---|
-| `press:<key>` | Presses `slot1`-`slot4`, `focus`, `launch`, or `new` |
+| `press:<key>` | Presses `slot1`-`slot4`, `focus`, `launch`, `new`, or `workflows` |
 | `turn:<n>` | Turns the Reasoning dial `n` ticks in one event, negative to go down |
 | `spin:<n>` | Sends `n` one-tick turns 30 ms apart, like a fast spin |
 | `dial-press` | Presses the Reasoning dial |
+| `section:<n>` | Turns the Section dial `n` ticks, 30 ms apart |
+| `section-press` | Presses the Section dial |
 | `wait:<ms>` | Keeps watching, for example to see a poll update |
 
 Presses and turns act on the real T3 window, exactly like the hardware. `--verbose` adds the
 plugin's background polls and its own output. `--save-images=<folder>` writes each key image the
-plugin sends as `slot1.png` through `slot4.png`. The run exits with code 1 when a key or the dial
+plugin sends as `slot1.png` through `slot4.png`. The run exits with code 1 when a key or a dial
 alerts, a key shows `Offline`, the plugin crashes, or a step takes longer than 45 seconds.
 
 The simulator cannot show how titles fit on the physical keys; check those on the device.

@@ -2,7 +2,7 @@ import type { AgentctrlConfig, AgentctrlPaths } from "../config.js";
 import { AgentctrlError } from "../core/errors.js";
 import { rankSessions, SESSION_SLOT_COUNT } from "../core/ranking.js";
 import type { Session } from "../core/session.js";
-import { cardIsUnread, isCardSessionId, sessionFromCard, type SidebarCard } from "../core/sidebar.js";
+import { cardIsUnread, INBOX_SECTION, isCardSessionId, sessionFromCard, type Sidebar, type SidebarSection } from "../core/sidebar.js";
 import { runWithTimeout } from "../core/timeout.js";
 import type { T3Adapter } from "../adapters/t3.js";
 import type { Logger } from "../logging.js";
@@ -27,17 +27,22 @@ export interface AggregatedSessions {
   readonly all: readonly Session[];
   /** The thread T3 is showing, when it is in a slot. */
   readonly activeSessionId: string | null;
+  /** The sidebar section the slots come from; null when they were ranked without a sidebar. */
+  readonly section: string | null;
+  readonly sections: readonly SidebarSection[];
+  /** T3 is hiding its thread list, so these are the threads from before; see Sidebar. */
+  readonly stale: boolean;
   readonly refreshedAt: string;
 }
 
 /**
- * Fills the four keys from the top of T3's sidebar, so slot 3 is the third card the user sees,
- * including threads on remote backends. Without a T3 window to read, the keys fall back to
- * this PC's threads ranked by what needs attention.
+ * Fills the four keys from the top of the selected section of T3's sidebar, so in the inbox slot 3
+ * is the third ungrouped card the user sees, including threads on remote backends. Without a T3
+ * window to read, the keys fall back to this PC's threads ranked by what needs attention.
  */
 export class SessionAggregator {
   readonly #adapter: Pick<T3Adapter, "listSessions">;
-  readonly #platform: Pick<WindowsPlatform, "readT3Sidebar">;
+  readonly #platform: Pick<WindowsPlatform, "readT3Sidebar" | "setT3Section">;
   readonly #stateStore: StateStore;
   readonly #config: AgentctrlConfig;
   readonly #paths: AgentctrlPaths;
@@ -45,11 +50,16 @@ export class SessionAggregator {
   readonly #projectIcons: ProjectIconMemory;
   #lastResult: { readonly value: AggregatedSessions; readonly completedAt: number } | null = null;
   #savedSlotIds: readonly string[] = [];
-  readonly #inFlight = new Map<"all" | "slots", Promise<AggregatedSessions>>();
+  #section = INBOX_SECTION;
+  /** The section a selection in progress is about to show. */
+  #selecting: string | null = null;
+  /** Sections this bridge expanded in T3. Each stays here until T3 confirms it is collapsed again. */
+  readonly #expanded = new Set<string>();
+  readonly #inFlight = new Map<string, Promise<AggregatedSessions>>();
 
   constructor(options: {
     readonly adapter: Pick<T3Adapter, "listSessions">;
-    readonly platform: Pick<WindowsPlatform, "readT3Sidebar">;
+    readonly platform: Pick<WindowsPlatform, "readT3Sidebar" | "setT3Section">;
     readonly stateStore: StateStore;
     readonly config: AgentctrlConfig;
     readonly paths: AgentctrlPaths;
@@ -75,32 +85,94 @@ export class SessionAggregator {
    */
   refreshSlots(now = new Date()): Promise<AggregatedSessions> {
     return this.#share("slots", async () => {
-      const cards = await this.#readCards();
-      return cards ? this.#fromCards(cards, [], now) : this.#fromRanking(await this.#rankLocal(now), now);
+      const sidebar = await this.#readSidebar();
+      return sidebar ? this.#fromSidebar(sidebar, [], now) : this.#fromRanking(await this.#rankLocal(now), now);
     });
   }
 
   async #share(kind: "all" | "slots", collect: () => Promise<AggregatedSessions>): Promise<AggregatedSessions> {
-    const running = this.#inFlight.get(kind);
+    // A read of the section the keys just left must not answer for the new one.
+    const key = `${kind} ${this.#section}`;
+    const running = this.#inFlight.get(key);
     if (running) return running;
     const request = collect().then((value) => {
-      this.#lastResult = { value, completedAt: Date.now() };
+      if (value.section === null || value.section === this.#section) this.#lastResult = { value, completedAt: Date.now() };
       return value;
-    }).finally(() => this.#inFlight.delete(kind));
-    this.#inFlight.set(kind, request);
+    }).finally(() => this.#inFlight.delete(key));
+    this.#inFlight.set(key, request);
     return request;
   }
 
   async #collectAll(now: Date): Promise<AggregatedSessions> {
-    const [ranked, cards] = await Promise.all([this.#rankLocal(now), this.#readCards()]);
-    return cards ? this.#fromCards(cards, ranked, now) : this.#fromRanking(ranked, now);
+    const [ranked, sidebar] = await Promise.all([this.#rankLocal(now), this.#readSidebar()]);
+    return sidebar ? this.#fromSidebar(sidebar, ranked, now) : this.#fromRanking(ranked, now);
   }
 
-  #readCards(): Promise<readonly SidebarCard[] | null> {
-    return this.#platform.readT3Sidebar(SESSION_SLOT_COUNT).catch((error: unknown) => {
+  /**
+   * Shows another sidebar section on the keys. T3 leaves the cards of a collapsed section out of its
+   * window, so the section is expanded there first, and collapsed again once the keys leave it.
+   */
+  async selectSection(id: string): Promise<void> {
+    if (id !== INBOX_SECTION) {
+      const wasCollapsed = this.#lastResult?.value.sections.some((item) => item.id === id && !item.expanded) ?? false;
+      this.#selecting = id;
+      try {
+        const result = await this.#platform.setT3Section(id, true);
+        if (!result.found) throw new AgentctrlError("NOT_FOUND", "T3's sidebar does not show this section.", { section: id });
+        if (result.changed) this.#expanded.add(id);
+      } catch (error) {
+        // T3 may have expanded it before the request failed.
+        if (wasCollapsed) this.#expanded.add(id);
+        throw error;
+      } finally {
+        this.#selecting = null;
+      }
+    }
+    this.#section = id;
+    for (const left of this.#leftOpen()) await this.#collapse(left);
+  }
+
+  #leftOpen(): string[] {
+    return [...this.#expanded].filter((id) => id !== this.#section && id !== this.#selecting);
+  }
+
+  /** T3 can hide its list, ignore the request, or not answer, so `#tidy` checks on the next sidebar read. */
+  async #collapse(id: string): Promise<void> {
+    try {
+      await this.#platform.setT3Section(id, false);
+    } catch (error) {
+      this.#logger.warn("Collapsing a T3 sidebar section failed.", { error: String(error) });
+    }
+  }
+
+  /** Forgets the sections T3 shows collapsed, and retries those still open after the keys left them. */
+  async #tidy(sections: readonly SidebarSection[]): Promise<void> {
+    for (const { id, expanded } of sections) if (!expanded) this.#expanded.delete(id);
+    for (const id of this.#leftOpen()) {
+      if (sections.some((item) => item.id === id)) await this.#collapse(id);
+    }
+  }
+
+  async #readSidebar(): Promise<(Sidebar & { readonly section: string }) | null> {
+    const section = this.#section;
+    const read = (id: string) => this.#platform.readT3Sidebar(SESSION_SLOT_COUNT, id);
+    const shows = (sidebar: Sidebar) => sidebar.stale || section === INBOX_SECTION
+      || sidebar.sections.some((item) => item.id === section && item.expanded);
+    try {
+      let sidebar = await read(section);
+      // T3 can leave a section out for a moment while it redraws, so one miss is not enough.
+      if (sidebar && !shows(sidebar)) sidebar = await read(section);
+      if (!sidebar) return null;
+      if (!sidebar.stale) await this.#tidy(sidebar.sections);
+      if (shows(sidebar)) return { ...sidebar, section };
+      // The user collapsed the section in T3, or it is gone, like Working once nothing runs.
+      if (this.#section === section) this.#section = INBOX_SECTION;
+      const inbox = await read(INBOX_SECTION);
+      return inbox && { ...inbox, section: INBOX_SECTION };
+    } catch (error) {
       this.#logger.warn("Reading T3's sidebar failed; ranking this PC's threads instead.", { error: String(error) });
       return null;
-    });
+    }
   }
 
   async #rankLocal(now: Date): Promise<readonly Session[]> {
@@ -115,7 +187,11 @@ export class SessionAggregator {
     return rankSessions(sessions, { previousSlotIds: state.slotIds });
   }
 
-  async #fromCards(cards: readonly SidebarCard[], ranked: readonly Session[], now: Date): Promise<AggregatedSessions> {
+  async #fromSidebar(
+    { cards, section, sections, stale }: Sidebar & { readonly section: string },
+    ranked: readonly Session[],
+    now: Date,
+  ): Promise<AggregatedSessions> {
     const projectIcons = await this.#projectIcons.iconsFor(cards);
     const slots = cards.map((card, index): SlotEntry => ({
       session: sessionFromCard(card, ranked),
@@ -128,6 +204,9 @@ export class SessionAggregator {
       slots,
       all: [...unranked, ...ranked],
       activeSessionId: slots[cards.findIndex((card) => card.active)]?.session.id ?? null,
+      section,
+      sections,
+      stale,
       refreshedAt: now.toISOString(),
     };
   }
@@ -143,7 +222,7 @@ export class SessionAggregator {
         this.#logger.warn("Saving the slot assignment failed.", { error: String(error) });
       });
     }
-    return { slots, all: ranked, activeSessionId: null, refreshedAt: now.toISOString() };
+    return { slots, all: ranked, activeSessionId: null, section: null, sections: [], stale: false, refreshedAt: now.toISOString() };
   }
 
   /** Uses the assignment the keys were last drawn from, so a press opens what the key shows. */
@@ -152,7 +231,8 @@ export class SessionAggregator {
       throw new AgentctrlError("INVALID_ARGUMENT", "Session slot must be an integer from 1 through 4.", { slot });
     }
     const cached = this.#lastResult;
-    const result = cached && Date.now() - cached.completedAt <= SLOT_CACHE_MAX_AGE_MS
+    const current = cached && (cached.value.section === null || cached.value.section === this.#section);
+    const result = current && Date.now() - cached.completedAt <= SLOT_CACHE_MAX_AGE_MS
       ? cached.value
       : await this.refreshSlots();
     const session = result.slots[slot - 1]?.session;
@@ -160,7 +240,10 @@ export class SessionAggregator {
     return session;
   }
 
-  /** Uses the list the keys were last drawn from when it is fresh, so a press does not wait on T3. */
+  /**
+   * Uses the list the keys were last drawn from when it is fresh, so a press does not wait on T3. Just
+   * after a section change that is still the old section's list, as the keys are.
+   */
   async find(sessionId: string): Promise<Session> {
     const named = (result: AggregatedSessions) => result.all.find((candidate) => candidate.id === sessionId);
     const cached = this.#lastResult;

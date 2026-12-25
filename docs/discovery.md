@@ -61,7 +61,17 @@ orchestration:operate` explicitly. Revoked tokens return `401` with `session_rev
     provider icon is the same size, 22 CSS pixels in from the right edge and level with the backend
     name. `PrintWindow` with `PW_RENDERFULLCONTENT` renders the window, covered or not, in about
     40 ms.
-  - Sidebar groups: `Button` named like `Working 2` or `Settled 695` with ExpandCollapse.
+  - Sidebar sections: `Button` named like `Working 2` or `Settled 695` with ExpandCollapse. A thread
+    group's button is named `<group> 2` (or `<group> Pull requests: 1 2` with open PRs) and is
+    followed by a `Group actions for <group>` button.
+  - Section buttons and thread cards are siblings in one list. Groups come among the inbox cards, and
+    the cards of an expanded group are indented under its button. Those cards are shorter: their only
+    `Text` parts are the title and the backend, and the project icon is 24 CSS pixels in, level with
+    the title. A collapsed section's cards are not in the tree, except the open thread's.
+  - T3's server lists a thread's `group`, but only for this PC's threads.
+  - The Workflows page hides the sidebar; the `Toggle main sidebar` button has the Toggle pattern and
+    reads Off meanwhile. The Workflows page has no key command, sidebar button, or link. The command
+    palette (`Ctrl+K`) lists it as a `ListItem` named `Open workflows` while workflows are turned on.
   - Composer model picker: `Button` named `<model>, <level>` (Codex appends ` · Standard` or
     ` · Fast`) with ExpandCollapse. Expanded, it contains a `Group` named `Reasoning` of
     `RadioButton`s (the default is named like `Medium Default`) and a `Fast Mode` group with

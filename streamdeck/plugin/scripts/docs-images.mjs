@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { barFor, estimatedPosition, gaugeImage, levelColor, scrollDistance, slotKeyImage, slotText } from "../src/drawing.ts";
+import { barFor, estimatedPosition, gaugeImage, levelColor, scrollDistance, sectionMessageImage, sectionWheelImage, slotKeyImage, slotText } from "../src/drawing.ts";
 
 const PLUGIN = new URL("../../com.patrick.agentctrl.sdPlugin/", import.meta.url);
 const OUT = new URL("../../../docs/images/", import.meta.url);
@@ -99,7 +99,15 @@ const slots = [
 const launch = staticKey("launch", "Launch");
 const focus = staticKey("focus", "Focus");
 const newSession = staticKey("new", "New");
+const workflows = staticKey("workflows", "Workflows");
 const murmur = staticKey("murmur", "murmur");
+
+const SECTIONS = [
+  { id: "inbox", name: "Inbox", count: 4 },
+  { id: "working", name: "Working", count: 2 },
+  { id: "group:Checkout", name: "Checkout", count: 3 },
+  { id: "group:Docs refresh", name: "Docs refresh", count: 2 },
+];
 
 const images = {};
 
@@ -111,6 +119,7 @@ const images = {};
   [launch, focus, newSession, murmur].forEach((face, i) => { body += key(face, column(i) + 28, 60); });
   const strip = dialStrip("GPT-6.3-Astra", "Medium", [...GPT_LEVELS, "Persistent"]);
   body += `<g transform="translate(40 424)" clip-path="url(#strip)"><rect width="800" height="100" fill="#000"/>`;
+  body += `<g transform="translate(400 0)">${nested(sectionWheelImage(SECTIONS, "inbox"))}</g>`;
   body += `<g transform="translate(600 0)">${nested(strip)}</g>`;
   body += `</g>`;
   for (let i = 0; i < 4; i++) body += knob(column(i) + 100, 610);
@@ -124,6 +133,7 @@ const images = {};
     [focus, "Focus T3", "Bring T3 forward"],
     [newSession, "New Session", "Start a thread"],
     [launch, "Launch T3", "Start the app"],
+    [workflows, "Open Workflows", "Show T3's Workflows page"],
   ];
   let body = "";
   const cell = (i) => ({ x: 30 + (i % 3) * 250, y: 30 + Math.floor(i / 3) * 240 });
@@ -131,10 +141,13 @@ const images = {};
     const { x, y } = cell(i);
     body += key(face, x + 53, y) + caption(x + 125, y + 176, title, note);
   });
-  const dial = cell(4);
+  const section = cell(5);
+  body += `<g transform="translate(${section.x + 25} ${section.y + 22})" clip-path="url(#segment)">${nested(sectionWheelImage(SECTIONS, "working"))}</g>`;
+  body += caption(section.x + 125, section.y + 176, "Section dial", "Turn to choose, push for inbox");
+  const dial = cell(6);
   body += `<g transform="translate(${dial.x + 25} ${dial.y + 22})" clip-path="url(#segment)">${nested(dialStrip("Claude Opus 5.5", "High", CLAUDE_LEVELS))}</g>`;
   body += caption(dial.x + 125, dial.y + 176, "Reasoning dial", "Turn to step, push to reset");
-  images["controls.svg"] = document(30 + 3 * 250 + 10, 30 + 2 * 240, body);
+  images["controls.svg"] = document(30 + 3 * 250 + 10, 30 + 3 * 240, body);
 }
 
 // Every face a session key can show.
@@ -188,6 +201,25 @@ const images = {};
     body += `<g transform="translate(${x + 10} ${y})"><rect width="200" height="100" rx="10" fill="#000"/>${nested(strip)}</g>` + caption(x + 110, y + 128, label, note);
   });
   images["reasoning-dial.svg"] = document(30 + 3 * 240 + 10, 400, body);
+}
+
+// The section dial at rest, waiting for T3, and without sections to choose from.
+{
+  const strips = [
+    [sectionWheelImage(SECTIONS, "inbox"), "Inbox", "Where the keys start"],
+    [sectionWheelImage(SECTIONS, "working"), "Working", "Only while something runs"],
+    [sectionWheelImage(SECTIONS, "group:Checkout"), "A group", "One stop for each"],
+    [sectionWheelImage(SECTIONS, "group:Docs refresh", "pending"), "Dimmed name", "Turned; keys not caught up yet"],
+    [sectionWheelImage(SECTIONS, "inbox", "stale"), "All dimmed", "T3 hides its list, as in Settings"],
+    [sectionMessageImage("Offline"), "Offline", "Bridge not reachable"],
+  ];
+  let body = "";
+  strips.forEach(([strip, label, note], i) => {
+    const x = 30 + (i % 3) * 240;
+    const y = 30 + Math.floor(i / 3) * 180;
+    body += `<g transform="translate(${x + 10} ${y})"><rect width="200" height="100" rx="10" fill="#000"/>${nested(strip)}</g>` + caption(x + 110, y + 128, label, note);
+  });
+  images["section-dial.svg"] = document(30 + 3 * 240 + 10, 400, body);
 }
 
 mkdirSync(OUT, { recursive: true });

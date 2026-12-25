@@ -34,7 +34,7 @@ async function withController(sessions, cards, run) {
   const stateStore = new StateStore(paths, nullLogger);
   const config = defaultConfig();
   const platform = {
-    readT3Sidebar: async () => cards,
+    readT3Sidebar: async () => cards && { stale: false, sections: [{ id: "inbox", name: "Inbox", count: cards.length, expanded: true }], cards },
   };
   const aggregator = new SessionAggregator({ adapter, platform, stateStore, config, paths, logger: nullLogger });
   const controller = new AgentController({

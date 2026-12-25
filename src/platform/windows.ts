@@ -1,10 +1,21 @@
 import { AgentctrlError } from "../core/errors.js";
 import type { ComposerReasoning } from "../core/reasoning.js";
-import type { SidebarCard } from "../core/sidebar.js";
+import type { Sidebar, SidebarCard, SidebarSection } from "../core/sidebar.js";
 
 export interface OpenThreadResult {
   readonly opened: boolean;
   readonly reason: "no-window" | "not-in-sidebar" | "ambiguous" | null;
+}
+
+export interface SectionChange {
+  readonly found: boolean;
+  /** False when the section already was as asked. */
+  readonly changed: boolean;
+}
+
+export interface OpenWorkflowsResult {
+  readonly opened: boolean;
+  readonly reason: "no-window" | "no-palette" | "not-listed" | null;
 }
 
 /** An absolute level, a number of steps up or down, or the model's default level. */
@@ -29,8 +40,12 @@ export interface WindowsPlatform {
   focusT3(shortcut?: string): Promise<boolean>;
   openT3Thread(title: string, project: string): Promise<OpenThreadResult>;
   readT3Reasoning(): Promise<ComposerReasoning | null>;
-  /** The first thread cards of T3's sidebar, top to bottom, or null without a T3 window. */
-  readT3Sidebar(count: number): Promise<readonly SidebarCard[] | null>;
+  /** T3's sidebar sections and the first cards of one of them, or null without a T3 window. */
+  readT3Sidebar(count: number, section: string): Promise<Sidebar | null>;
+  /** Expands or collapses a sidebar section in T3. */
+  setT3Section(section: string, expanded: boolean): Promise<SectionChange>;
+  /** Opens T3's Workflows page through its command palette. */
+  openT3Workflows(): Promise<OpenWorkflowsResult>;
   setT3Reasoning(target: ReasoningTarget): Promise<ComposerChange | null>;
   /**
    * Presses `keys` (SendKeys syntax) `count` times in T3 and reads the level back, waiting briefly
@@ -68,14 +83,30 @@ export class NativeWindowsPlatform implements WindowsPlatform {
     return value;
   }
 
-  async readT3Sidebar(count: number): Promise<readonly SidebarCard[] | null> {
-    const value = await this.#host.request("sidebar", { count, images: true });
+  async readT3Sidebar(count: number, section: string): Promise<Sidebar | null> {
+    const value = await this.#host.request("sidebar", { count, section, images: true });
     if (value === null) return null;
-    const cards = (value as { readonly cards?: unknown } | undefined)?.cards;
-    if (!Array.isArray(cards) || !cards.every(isSidebarCard)) {
+    const { cards, sections, stale } = (value ?? {}) as { readonly stale?: unknown; readonly cards?: unknown; readonly sections?: unknown };
+    if (typeof stale !== "boolean" || !Array.isArray(cards) || !cards.every(isSidebarCard) || !Array.isArray(sections) || !sections.every(isSidebarSection)) {
       throw new AgentctrlError("EXTERNAL_FAILURE", "The T3 sidebar helper returned unexpected cards.");
     }
-    return cards;
+    return { stale, sections, cards };
+  }
+
+  async setT3Section(section: string, expanded: boolean): Promise<SectionChange> {
+    const value = await this.#host.request("section", { section, expanded }) as Partial<SectionChange> | null;
+    if (typeof value?.found !== "boolean" || typeof value.changed !== "boolean") {
+      throw new AgentctrlError("EXTERNAL_FAILURE", "The T3 sidebar helper returned an unexpected section result.");
+    }
+    return { found: value.found, changed: value.changed };
+  }
+
+  async openT3Workflows(): Promise<OpenWorkflowsResult> {
+    const value = await this.#host.request("open-workflows") as Partial<OpenWorkflowsResult> | null;
+    if (typeof value?.opened !== "boolean") {
+      throw new AgentctrlError("EXTERNAL_FAILURE", "The T3 window helper returned an unexpected Workflows result.");
+    }
+    return { opened: value.opened, reason: value.reason ?? null };
   }
 
   async setT3Reasoning(target: ReasoningTarget): Promise<ComposerChange | null> {
@@ -117,6 +148,15 @@ function isSidebarCard(value: unknown): value is SidebarCard {
     && typeof item.active === "boolean"
     && (item.projectIcon === null || typeof item.projectIcon === "string")
     && (item.providerIcon === null || typeof item.providerIcon === "string");
+}
+
+function isSidebarSection(value: unknown): value is SidebarSection {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  return typeof item.id === "string"
+    && typeof item.name === "string"
+    && typeof item.count === "number"
+    && typeof item.expanded === "boolean";
 }
 
 function composerChange(value: unknown): ComposerChange | null {

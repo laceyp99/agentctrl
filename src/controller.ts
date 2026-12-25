@@ -50,6 +50,8 @@ export class AgentController {
   #registerCommands(): void {
     this.dispatcher.register("sessions", async (request) => this.#sessions(request));
     this.dispatcher.register("session-slot", async (request) => this.#sessionSlot(request));
+    this.dispatcher.register("section", async (request) => this.#section(request));
+    this.dispatcher.register("workflows", async () => this.#adapter.openWorkflows());
     this.dispatcher.register("open-session", async (request) => this.#openSession(request));
     this.dispatcher.register("focus", async () => this.#adapter.focus());
     this.dispatcher.register("launch", async () => this.#adapter.launch());
@@ -69,6 +71,9 @@ export class AgentController {
     const images = request.options.images === true;
     return {
       activeSessionId: result.activeSessionId,
+      section: result.section,
+      sections: result.sections,
+      stale: result.stale,
       slots: result.slots.map((entry, index) => ({
         slot: index + 1,
         session: entry.session,
@@ -83,6 +88,15 @@ export class AgentController {
   async #sessionSlot(request: CommandRequest): Promise<ActionResult> {
     const slot = requiredInteger(request.arguments[0], "A session slot from 1 through 4 is required.");
     return this.#open(await this.#aggregator.getSlot(slot));
+  }
+
+  /** Picks the sidebar section the keys show, for as long as this bridge runs. */
+  async #section(request: CommandRequest): Promise<ActionResult> {
+    // Group names can have spaces, quoted or not.
+    const id = request.arguments.join(" ").trim();
+    if (!id) throw new AgentctrlError("INVALID_ARGUMENT", "Section takes inbox, working, or group:<name>.");
+    await this.#aggregator.selectSection(id);
+    return { action: "section", message: `The keys show ${id}.`, verified: true };
   }
 
   async #openSession(request: CommandRequest): Promise<ActionResult> {

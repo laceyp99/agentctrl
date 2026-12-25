@@ -51,6 +51,28 @@
       "States": [{ "Image": "imgs/keys/new", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "New" }]
     },
     {
+      "Name": "Open Workflows",
+      "UUID": "com.patrick.agentctrl.open-workflows",
+      "Icon": "imgs/actions/workflows",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "imgs/keys/workflows", "ShowTitle": true, "TitleAlignment": "bottom", "Title": "Workflows" }]
+    },
+    {
+      "Name": "Section",
+      "UUID": "com.patrick.agentctrl.section",
+      "Icon": "imgs/actions/section",
+      "Controllers": ["Encoder"],
+      "Encoder": {
+        "layout": "layouts/section.json",
+        "Icon": "imgs/encoder-section",
+        "TriggerDescription": {
+          "Rotate": "Choose which threads the session keys show: inbox, Working, or a group",
+          "Push": "Back to the inbox"
+        }
+      },
+      "States": [{ "Image": "imgs/encoder-section", "ShowTitle": false }]
+    },
+    {
       "Name": "Reasoning",
       "UUID": "com.patrick.agentctrl.reasoning",
       "Icon": "imgs/actions/reasoning",
@@ -70,7 +92,7 @@
   "Category": "agentctrl",
   "CategoryIcon": "imgs/category",
   "CodePath": "bin/plugin.js",
-  "Description": "T3 Code session keys, focus, launch, new session, and reasoning controls.",
+  "Description": "T3 Code session keys, focus, launch, new session, workflows, section, and reasoning controls.",
   "Icon": "imgs/plugin",
   "Name": "agentctrl",
   "Nodejs": { "Version": "24" },

@@ -2,10 +2,24 @@
 
 ## Which threads get keys
 
-The four session keys show **the first four thread cards in T3's sidebar**, top to bottom: key 3 is
-the third card you see. That includes threads on a remote backend (a card whose backend line reads,
-for example, `dev-vm`), which this PC's T3 server does not list. Cards inside a collapsed group
-such as **Working** are not visible, so they do not count.
+The four session keys show **the first four thread cards of one section of T3's sidebar**, top to
+bottom. That includes threads on a remote backend (a card whose backend line reads, for example,
+`dev-vm`), which this PC's T3 server does not list. The Section dial picks the section:
+
+| Section | Threads |
+|---|---|
+| Inbox | Every card outside the other sections, pinned ones first. The keys start here |
+| Working | T3's **Working** section: running threads that are not pinned or in a group. It is only there while something runs |
+| Each thread group | The group's threads, in the order T3 lists the groups |
+
+T3 moves a thread from Working to the top of the inbox when it needs you. Threads under **Snoozed**
+and **Settled**, and groups there, never get keys.
+
+T3 leaves the cards of a collapsed section out of its window. Choosing one therefore expands it in T3,
+and leaving it collapses it again; a section you had open stays open. A bridge restart forgets which
+sections it expanded, so one it had open then stays open. While a group is collapsed,
+nothing on the deck shows that one of its threads needs you. When the chosen section is collapsed in
+T3 or goes away, the keys return to the inbox. The choice lasts as long as the bridge runs.
 
 The keys are drawn from the cards alone: title, project, backend, pin, and the status word on the
 card, which sets the color of the key's top bar. The bridge does not ask T3's server for them,
@@ -30,8 +44,11 @@ Each key shows its card's project icon at the top left and provider icon at the 
 of the card so they sit on the key's black background.
 
 While a dialog is open, such as the project picker T3's `Ctrl+N` shows, T3 hides the rest of its
-window from UI Automation. The keys then keep the last cards they read, and a session key press
-closes the dialog with `Esc` before it opens the thread.
+window from UI Automation, and pages such as Workflows and Settings replace or hide the thread list.
+The keys then keep the last cards they read, dimmed together with the Section dial, and light up with
+fresh cards within about a second of the list coming back. A session key press closes the dialog with `Esc`, or
+brings the list back with T3's sidebar toggle or **Go back** button, before it opens the thread. The
+Section dial only alerts until the list is back.
 
 ### Without a T3 window
 
@@ -68,8 +85,8 @@ seconds old), and the key's tan open-thread bar moves to it at once. The bridge 
 1. Restores and focuses the T3 window.
 2. Finds the sidebar row named `<title>, <project>` (`<title>, Working, <project>` while the thread
    is busy) and clicks it through UI Automation.
-3. If the row is hidden in a collapsed group such as **Working**, expands that group, clicks the row,
-   and collapses the group again. The **Settled** group is never expanded.
+3. If the row is hidden in a collapsed section, such as **Working** or a thread group, expands the
+   collapsed sections, clicks the row, and collapses them again. The **Settled** section is never expanded.
 4. Waits until T3's window title reads `<project> / <title>` and the composer has switched, so a dial
    turn right after the press reaches the opened thread. T3 takes roughly 0.3 to 0.7 seconds to show
    a thread; agentctrl's own part takes a few milliseconds.
