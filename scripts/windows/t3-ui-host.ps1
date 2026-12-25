@@ -195,9 +195,16 @@ function Invoke-Focus($Request) {
     return $focused
 }
 
+# Rows are named "<title>, <project>", or "<title>, <status>, <project>" with a status. Only T3's own
+# status labels count as one, so "Fix" does not match a thread called "Fix, tests".
+function Test-RowName([string]$Name, [string]$Title, [string]$Project) {
+    if (-not $Name.StartsWith("$Title, ", [StringComparison]::Ordinal)) { return $false }
+    $rest = $Name.Substring($Title.Length + 2)
+    return $rest -ceq $Project -or ($rest -cmatch $CardStatus -and $Matches[2] -ceq $Project)
+}
+
 function Test-Row($Row, [string]$Title, [string]$Project) {
-    try { $name = [string]$Row.Current.Name } catch { return $false }
-    return $name.StartsWith("$Title, ") -and $name.EndsWith(", $Project")
+    try { return Test-RowName $Row.Current.Name $Title $Project } catch { return $false }
 }
 
 function Find-Rows([string]$Title, [string]$Project) {
@@ -205,11 +212,7 @@ function Find-Rows([string]$Title, [string]$Project) {
     $cached = $script:rows[$key]
     if ($null -ne $cached -and (Test-Row $cached $Title $Project)) { return ,@($cached) }
     $script:rows.Remove($key)
-    $found = @($script:window.FindAll($Scope::Descendants, (New-And $ButtonCondition (New-Condition $Automation::NameProperty "$Title, $Project"))))
-    # Rows of busy threads carry a status: "<title>, Working, <project>".
-    if ($found.Count -eq 0) {
-        $found = @(Find-Buttons $script:window $Scope::Descendants | Where-Object { $_.Cached.Name.StartsWith("$Title, ") })
-    }
+    $found = @(Find-Buttons $script:window $Scope::Descendants | Where-Object { Test-RowName $_.Cached.Name $Title $Project })
     if ($found.Count -eq 1) { $script:rows[$key] = $found[0] }
     return ,$found
 }

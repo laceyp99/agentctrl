@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { UiHost } from "../dist/platform/ui-host.js";
 import { NativeWindowsPlatform } from "../dist/platform/windows.js";
@@ -96,4 +98,30 @@ test("sidebar cards are checked, and no window means no cards", async () => {
   for (const answer of [{ stale: false, sections, cards: [{ ...card, active: "yes" }] }, { stale: false, sections: [{ id: "inbox" }], cards: [card] }]) {
     await assert.rejects(platformAnswering(answer).readT3Sidebar(4, "inbox"), (error) => error.code === "EXTERNAL_FAILURE");
   }
+});
+
+test("a sidebar row matches a thread only by its title, project, and one of T3's status labels", () => {
+  const rows = {
+    "Fix, site": true,
+    "Fix, Working, site": true,
+    "Fix, api": false,
+    "Fix, Working, api": false,
+    "Fix, tests, site": false,
+    "Fix 2, site": false,
+  };
+  // Loads only the matching rule, so nothing touches a T3 window.
+  const command = `
+    $source = [System.Management.Automation.Language.Parser]::ParseFile($env:HOST_SCRIPT, [ref]$null, [ref]$null)
+    $parts = $source.FindAll({ param($node) $node.Name -eq 'Test-RowName' -or ($node.Left -and $node.Left.Extent.Text -eq '$CardStatus') }, $true)
+    foreach ($part in $parts) { . ([scriptblock]::Create($part.Extent.Text)) }
+    $env:ROWS | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { Test-RowName $_ 'Fix' 'site' }`;
+  const output = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      HOST_SCRIPT: fileURLToPath(new URL("../scripts/windows/t3-ui-host.ps1", import.meta.url)),
+      ROWS: JSON.stringify(Object.keys(rows)),
+    },
+  });
+  assert.deepEqual(output.trim().split(/\r?\n/).map((line) => line === "True"), Object.values(rows));
 });

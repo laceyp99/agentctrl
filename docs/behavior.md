@@ -92,7 +92,7 @@ seconds old), and the key's tan open-thread bar moves to it at once. The bridge 
    a thread; agentctrl's own part takes a few milliseconds.
 
 If no row matches, or two rows share the same title and project, the key shows an alert instead of
-guessing.
+guessing. A thread with the same title in another project does not count as a match.
 
 ## Window helper
 
