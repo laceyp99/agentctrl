@@ -53,7 +53,7 @@ test("slots follow T3's sidebar, including threads on a remote backend", async (
   const running = session({ id: "running", state: "running", title: "Running thread" });
   const cards = [
     card({ title: "Running thread", active: true, projectIcon: "UE5H" }),
-    card({ title: "Remote thread", project: "owner/other", environment: "dev-vm", status: "Awaiting Input" }),
+    card({ title: "Remote thread", project: "owner/other", environment: "dev-vm", status: "Input" }),
     card({ title: "Waiting thread" }),
   ];
   await withController([running, waiting], cards, async ({ dispatch, calls }) => {
@@ -82,10 +82,10 @@ test("a remote thread keeps its own id when a local thread has the same title an
   });
 });
 
-test("a slot is unread only while T3's card says Completed", async () => {
+test("a slot is unread only while T3's card says Done", async () => {
   const seen = session({ id: "seen", state: "completed", title: "Seen result" });
   const unseen = session({ id: "unseen", state: "completed", title: "New result" });
-  const cards = [card({ title: "Seen result" }), card({ title: "New result", status: "Completed" })];
+  const cards = [card({ title: "Seen result" }), card({ title: "New result", status: "Done" })];
   await withController([seen, unseen], cards, async ({ dispatch }) => {
     const listed = await dispatch("sessions");
     assert.deepEqual(listed.slots.map((slot) => slot.unread), [false, true]);

@@ -27,14 +27,14 @@ because the server sends every thread it has on each request:
 
 | Card status | Key state |
 |---|---|
-| Working, Connecting, Waiting (on its own subagents or background tasks) | Running |
-| Pending Approval, Awaiting Input, Plan Ready, Guest Request | Waiting |
+| Working, Goal, Setting up, Connecting, Reconnecting, Waiting (on its own subagents or background tasks) | Running |
+| Approval, Input, Needs you, Request | Waiting |
+| Limited (stopped by a usage limit) | Blocked, drawn like Failed |
 | Failed | Failed |
-| Completed, Done | Completed |
-| none | Idle |
+| Done | Completed |
+| none, or any other | Idle |
 
-A thread stopped by a usage limit shows as Failed, and an interrupted or cancelled thread takes
-whatever status its card shows, or Idle when it shows none.
+An interrupted or cancelled thread takes whatever status its card shows, or Idle when it shows none.
 
 `agentctrl sessions` still asks the server, so its list has every active thread on this PC with its
 provider, state, folders, and T3 thread id. `--slots` returns only the four keys, as the Stream Deck

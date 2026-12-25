@@ -47,25 +47,28 @@ interface CardState {
 // tasks, so it is still busy rather than waiting on the user.
 const CARD_STATES: Readonly<Record<string, CardState>> = {
   "working": { state: "running", reason: null, actionable: false },
+  "goal": { state: "running", reason: null, actionable: false },
+  "setting up": { state: "running", reason: null, actionable: false },
   "connecting": { state: "running", reason: null, actionable: false },
+  "reconnecting": { state: "running", reason: null, actionable: false },
   "waiting": { state: "running", reason: "background-tasks", actionable: false },
-  "pending approval": { state: "waiting", reason: "needs-approval", actionable: true },
-  "awaiting input": { state: "waiting", reason: "needs-input", actionable: true },
-  "plan ready": { state: "waiting", reason: "plan-ready", actionable: true },
-  "guest request": { state: "waiting", reason: "guest-request", actionable: true },
+  "approval": { state: "waiting", reason: "needs-approval", actionable: true },
+  "input": { state: "waiting", reason: "needs-input", actionable: true },
+  "needs you": { state: "waiting", reason: "needs-input", actionable: true },
+  "request": { state: "waiting", reason: "guest-request", actionable: true },
+  "limited": { state: "blocked", reason: "usage-limit", actionable: true },
   "failed": { state: "failed", reason: "error", actionable: true },
-  "completed": { state: "completed", reason: null, actionable: false },
   "done": { state: "completed", reason: null, actionable: false },
 };
 
 const IDLE: CardState = { state: "idle", reason: null, actionable: false };
 
 /**
- * T3 labels a card Completed only while its latest run finished after the thread was last
+ * T3 labels a card Done only while its latest run finished after the thread was last
  * opened, so the label means the result has not been seen yet.
  */
 export function cardIsUnread(card: Pick<SidebarCard, "status">): boolean {
-  return /^(completed|done)$/i.test(card.status ?? "");
+  return card.status?.toLowerCase() === "done";
 }
 
 /**
