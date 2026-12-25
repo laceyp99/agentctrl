@@ -76,7 +76,8 @@ test("T3 opens a thread by its sidebar title and project, failing visibly when t
   });
   const target = session({ title: "Fix \"quotes\"", project: "repo" });
   assert.equal((await t3.openSession(target)).verified, true);
-  assert.deepEqual(calls, [["Fix \"quotes\"", "repo"]]);
+  await t3.openSession({ ...target, repository: "owner/repo" });
+  assert.deepEqual(calls, [["Fix \"quotes\"", ["repo"]], ["Fix \"quotes\"", ["repo", "owner/repo"]]]);
 
   result = { opened: false, reason: "not-in-sidebar" };
   await assert.rejects(t3.openSession(target), (error) => error.code === "NOT_FOUND");

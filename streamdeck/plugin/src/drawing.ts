@@ -61,7 +61,7 @@ export function scrollOffset(distance: number, elapsedMs: number): number {
 
 // T3's accent on the open thread's card, drawn on the open thread's key too.
 const ACTIVE_ACCENT = "#c99b65";
-// The green of T3's Completed label, for threads with a result not seen yet.
+// The green of T3's Done label, for threads with a result not seen yet.
 const UNREAD_ACCENT = "#34d399";
 const FAILED_ACCENT = "#ef4444";
 const WAITING_ACCENT = "#facc15";

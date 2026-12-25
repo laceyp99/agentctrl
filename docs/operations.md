@@ -41,9 +41,9 @@ when several apply, the one higher in this list wins:
 | Bar | Meaning |
 |---|---|
 | Red | Failed or blocked |
-| Yellow, flashing | Waiting on you: input, an approval, or a ready plan |
+| Yellow, flashing | Waiting on you: input, an approval, or a guest request |
 | Tan | T3 is showing this thread |
-| Green | Finished a run you have not opened yet, the same rule as the green Completed label on its T3 card; opening the thread clears it |
+| Green | Finished a run you have not opened yet, the same rule as the green Done label on its T3 card; opening the thread clears it |
 | Blue | Running |
 | None | Idle |
 

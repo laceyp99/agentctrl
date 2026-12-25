@@ -86,6 +86,7 @@ export function sessionFromCard(card: SidebarCard, local: readonly Session[]): S
     provider: "",
     title: card.title,
     project: card.project,
+    repository: null,
     environment: card.environment,
     worktreePath: null,
     workspaceRoot: null,

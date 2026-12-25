@@ -85,7 +85,7 @@ test("composer reads and changes are checked before the controller sees them", a
   assert.deepEqual(calls, [["set-reasoning", { level: "High" }]]);
   assert.equal(await platformAnswering(null).readT3Reasoning(), null);
   await assert.rejects(platformAnswering({ model: 3 }).readT3Reasoning(), (error) => error.code === "EXTERNAL_FAILURE");
-  await assert.rejects(platformAnswering({ opened: "yes" }).openT3Thread("a", "b"), (error) => error.code === "EXTERNAL_FAILURE");
+  await assert.rejects(platformAnswering({ opened: "yes" }).openT3Thread("a", ["b"]), (error) => error.code === "EXTERNAL_FAILURE");
 });
 
 test("sidebar cards are checked, and no window means no cards", async () => {
@@ -108,16 +108,20 @@ test("a sidebar row matches a thread by its title and project, whatever status T
     [[row("Fix", "A label T3 adds later", "site")], 1],
     [[row("Fix", "api"), row("Fix", "Working", "api")], 0],
     [[row("Fix, tests", "site"), row("Fix 2", "site")], 0],
+    [[row("Fix", "Working", "owner/site")], 1],
+    [[row("site, tests", "site")], 0, "site"],
+    [[row("site", "site"), row("site, tests", "site")], 1, "site"],
     [[row("Fix", "site"), row("Fix", "Working", "site")], 2],
   ];
-  // Loads only Find-Rows, with stand-ins for the window, so nothing touches T3.
+  // Loads only Find-Rows, with stand-ins for the window, so nothing touches T3. Cards hold the
+  // project, title, and backend, so a title can equal another of them.
   const command = `
     $source = [System.Management.Automation.Language.Parser]::ParseFile($env:HOST_SCRIPT, [ref]$null, [ref]$null)
     . ([scriptblock]::Create($source.Find({ param($node) $node.Name -eq 'Find-Rows' }, $true).Extent.Text))
     $Scope = [System.Management.Automation.PSObject]
     function Find-Buttons { $rows | ForEach-Object { @{ Cached = @{ Name = $_.name }; title = $_.title } } }
     function Get-CardTexts($Row) { 'site', $Row.title, 'PC' }
-    foreach ($case in ($env:CASES | ConvertFrom-Json)) { $rows = $case[0]; (Find-Rows 'Fix' 'site').Count }`;
+    foreach ($case in ($env:CASES | ConvertFrom-Json)) { $rows = $case[0]; $title = if ($case.Count -gt 2) { $case[2] } else { 'Fix' }; (Find-Rows $title @('site', 'owner/site')).Count }`;
   const output = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
     encoding: "utf8",
     env: {

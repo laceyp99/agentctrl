@@ -92,14 +92,16 @@ seconds old), and the key's tan open-thread bar moves to it at once. The bridge 
    a thread; agentctrl's own part takes a few milliseconds.
 
 If no row matches, or two rows share the same title and project, the key shows an alert instead of
-guessing. A thread with the same title in another project does not count as a match.
+guessing. A thread with the same title in another project does not count as a match. T3 can name a
+project after its repository, such as `owner/name`, when it groups several copies of it; the bridge
+knows both names.
 
 ## Window helper
 
 The bridge keeps one PowerShell UI Automation process (`scripts/windows/t3-ui-host.ps1`) running
 for as long as it runs, and starts it as soon as the bridge launches. Starting PowerShell costs about
 half a second, and finding elements in T3's window another few hundred milliseconds; the helper does
-both once and remembers the window, the composer's picker, and sidebar rows. Reads take a few
+both once and remembers the window, the composer's picker, and the sidebar. Reads take a few
 milliseconds, reading the sidebar cards a few dozen, and actions are limited by how fast T3 redraws.
 
 UI Automation does not expose the icons on a card, so the helper renders T3's window into an image

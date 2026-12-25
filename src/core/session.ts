@@ -18,6 +18,8 @@ export interface Session {
   readonly title: string;
   /** T3 project title, as shown after the comma in T3's sidebar rows. */
   readonly project: string;
+  /** Shown instead of the title when T3 groups several copies of a repository; null without one. */
+  readonly repository: string | null;
   /** The backend the thread runs on, as T3 names it; null when T3 did not say. */
   readonly environment: string | null;
   readonly worktreePath: string | null;

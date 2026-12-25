@@ -117,7 +117,8 @@ export class T3Adapter {
 
   /** Clicks the thread's sidebar row, which T3 names "<title>, <project>". */
   async openSession(session: Session): Promise<ActionResult> {
-    const result = await this.#platform.openT3Thread(session.title, session.project);
+    const projects = session.repository ? [session.project, session.repository] : [session.project];
+    const result = await this.#platform.openT3Thread(session.title, projects);
     if (result.opened) {
       return { action: "open-session", message: `Opened T3 thread ${session.title}.`, verified: true };
     }
@@ -231,6 +232,7 @@ export function normalizeT3Thread(thread: T3ShellThread, project: T3Project): Se
     provider: thread.providerInstanceId || thread.modelSelection.instanceId,
     title: thread.title,
     project: project.title,
+    repository: project.repositoryIdentity?.displayName ?? null,
     environment: null,
     worktreePath: thread.worktreePath,
     workspaceRoot: project.workspaceRoot ?? project.repositoryIdentity?.rootPath ?? null,
