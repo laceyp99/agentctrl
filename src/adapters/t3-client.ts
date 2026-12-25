@@ -35,7 +35,7 @@ export interface T3Project {
   readonly id: string;
   readonly title: string;
   readonly workspaceRoot: string | null;
-  readonly repositoryIdentity?: { readonly rootPath?: string } | null;
+  readonly repositoryIdentity?: { readonly rootPath?: string; readonly displayName?: string } | null;
   readonly archivedAt?: string | null;
 }
 

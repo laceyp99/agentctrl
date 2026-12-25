@@ -38,7 +38,8 @@ export interface WindowRequester {
 
 export interface WindowsPlatform {
   focusT3(shortcut?: string): Promise<boolean>;
-  openT3Thread(title: string, project: string): Promise<OpenThreadResult>;
+  /** Opens the thread with this title under any of the names T3 can show for its project. */
+  openT3Thread(title: string, projects: readonly string[]): Promise<OpenThreadResult>;
   readT3Reasoning(): Promise<ComposerReasoning | null>;
   /** T3's sidebar sections and the first cards of one of them, or null without a T3 window. */
   readT3Sidebar(count: number, section: string): Promise<Sidebar | null>;
@@ -68,8 +69,8 @@ export class NativeWindowsPlatform implements WindowsPlatform {
     return await this.#host.request("focus", shortcut ? { shortcut } : {}) === true;
   }
 
-  async openT3Thread(title: string, project: string): Promise<OpenThreadResult> {
-    const value = await this.#host.request("open", { title, project });
+  async openT3Thread(title: string, projects: readonly string[]): Promise<OpenThreadResult> {
+    const value = await this.#host.request("open", { title, projects });
     if (!isOpenThreadResult(value)) {
       throw new AgentctrlError("EXTERNAL_FAILURE", "The T3 sidebar helper returned an unexpected result.");
     }

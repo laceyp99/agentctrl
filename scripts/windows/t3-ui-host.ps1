@@ -133,13 +133,13 @@ foreach ($property in @($Automation::NameProperty, $Automation::ClassNamePropert
     $RowCache.Add($property)
 }
 $GroupActions = 'Group actions for '
-$CardStatus = '^(Working|Connecting|Waiting|Pending Approval|Awaiting Input|Plan Ready|Guest Request|Failed|Completed|Done), (.+)$'
+# The labels T3 puts on a card. In a group, only this list tells a status from the project name.
+$CardStatus = '^(Working|Goal|Setting up|Waiting|Approval|Input|Needs you|Request|Limited|Failed|Woke|Done|Connecting|Reconnecting|Offline|Pending|Unsent draft), (.+)$'
 $FastModeGroup = New-And (New-Condition $Automation::ControlTypeProperty $ControlType::Group) (New-Condition $Automation::NameProperty 'Fast Mode')
 
 $script:handle = [IntPtr]::Zero
 $script:window = $null
 $script:picker = $null
-$script:rows = @{}
 $script:sidebar = $null
 # Levels are only visible while the picker is open, so remember them per model once seen.
 $script:levelsByModel = @{}
@@ -156,7 +156,6 @@ function Get-T3Window {
         } catch { }
         $script:window = $null
         $script:picker = $null
-        $script:rows = @{}
         $script:sidebar = $null
         $script:lastSidebar = $null
     }
@@ -195,33 +194,32 @@ function Invoke-Focus($Request) {
     return $focused
 }
 
-function Test-Row($Row, [string]$Title, [string]$Project) {
-    try { $name = [string]$Row.Current.Name } catch { return $false }
-    return $name.StartsWith("$Title, ") -and $name.EndsWith(", $Project")
+# Finds a thread's rows, named "<title>, <project>" or "<title>, <status>, <project>", under any of the
+# names its project can have. The status is not checked, since T3 adds labels; the title on the card,
+# the longest of its texts the name starts with, keeps "Fix" from matching "Fix, tests".
+function Find-Rows([string]$Title, [string[]]$Projects) {
+    return ,@(Find-Buttons $script:window $Scope::Descendants | Where-Object {
+        $name = $_.Cached.Name
+        $name.StartsWith("$Title, ", [StringComparison]::Ordinal) -and
+        @($Projects | Where-Object { $name.EndsWith(", $_", [StringComparison]::Ordinal) }).Count -gt 0 -and
+        (Get-CardTexts $_ | Where-Object { $name.StartsWith("$_, ", [StringComparison]::Ordinal) } | Sort-Object Length -Descending | Select-Object -First 1) -ceq $Title
+    })
 }
 
-function Find-Rows([string]$Title, [string]$Project) {
-    $key = "$Title|$Project"
-    $cached = $script:rows[$key]
-    if ($null -ne $cached -and (Test-Row $cached $Title $Project)) { return ,@($cached) }
-    $script:rows.Remove($key)
-    $found = @($script:window.FindAll($Scope::Descendants, (New-And $ButtonCondition (New-Condition $Automation::NameProperty "$Title, $Project"))))
-    # Rows of busy threads carry a status: "<title>, Working, <project>".
-    if ($found.Count -eq 0) {
-        $found = @(Find-Buttons $script:window $Scope::Descendants | Where-Object { $_.Cached.Name.StartsWith("$Title, ") })
-    }
-    if ($found.Count -eq 1) { $script:rows[$key] = $found[0] }
-    return ,$found
+function Get-CardTexts($Row) {
+    $card = @{ texts = New-Object System.Collections.Generic.List[object] }
+    try { Add-CardParts $Row.GetUpdatedCache($CardCache) $card } catch [System.Windows.Automation.ElementNotAvailableException] { }
+    return @($card.texts | ForEach-Object { $_.Name })
 }
 
 function Invoke-Open($Request) {
     if ($null -eq (Get-T3Window)) { return @{ opened = $false; reason = 'no-window' } }
     [void](Set-T3Foreground)
-    $rows = Find-Rows $Request.title $Request.project
+    $rows = Find-Rows $Request.title $Request.projects
     if ($rows.Count -eq 0) {
         Close-Dialog
         Show-ThreadList
-        $rows = Find-Rows $Request.title $Request.project
+        $rows = Find-Rows $Request.title $Request.projects
     }
     $expanded = @()
     try {
@@ -232,7 +230,7 @@ function Invoke-Open($Request) {
                 $expanded += $section.id
                 [void](Set-Section $section.id $true)
             }
-            if ($expanded.Count -gt 0) { $rows = Find-Rows $Request.title $Request.project }
+            if ($expanded.Count -gt 0) { $rows = Find-Rows $Request.title $Request.projects }
         }
         if ($rows.Count -eq 0) { return @{ opened = $false; reason = 'not-in-sidebar' } }
         if ($rows.Count -gt 1) { return @{ opened = $false; reason = 'ambiguous' } }
@@ -242,8 +240,8 @@ function Invoke-Open($Request) {
         # "<project> / <title>" when it does, and the composer follows within ~100 ms. Waiting
         # for both means the next dial turn reaches the opened thread, not the previous one.
         # Two threads on the same model and level look identical, hence the short cap.
-        $expected = "$($Request.project) / $($Request.title)"
-        for ($attempt = 0; $attempt -lt 100 -and $script:window.Current.Name -ne $expected; $attempt++) {
+        $expected = @($Request.projects | ForEach-Object { "$_ / $($Request.title)" })
+        for ($attempt = 0; $attempt -lt 100 -and $script:window.Current.Name -notin $expected; $attempt++) {
             Start-Sleep -Milliseconds 10
         }
         for ($attempt = 0; $attempt -lt 25 -and $null -ne $previous -and (Get-PickerName) -eq $previous; $attempt++) {
@@ -480,9 +478,7 @@ function Wait-ThreadList {
     do {
         $row = Get-Sections | ForEach-Object { $_.rows } | Select-Object -Last 1
         if ($null -ne $row) {
-            $card = @{ texts = New-Object System.Collections.Generic.List[object] }
-            try { Add-CardParts $row.GetUpdatedCache($CardCache) $card } catch [System.Windows.Automation.ElementNotAvailableException] { }
-            if ($card.texts.Count -ge 2) { return }
+            if (@(Get-CardTexts $row).Count -ge 2) { return }
         }
         Start-Sleep -Milliseconds 20
     } while ([DateTime]::UtcNow -lt $deadline)
@@ -794,7 +790,6 @@ while ($true) {
         # A failed request may leave stale element references behind; find them again next time.
         $script:window = $null
         $script:picker = $null
-        $script:rows = @{}
         $script:sidebar = $null
         $response = [ordered]@{ id = $id; ok = $false; error = $_.Exception.Message }
     }

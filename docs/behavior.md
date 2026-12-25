@@ -27,14 +27,14 @@ because the server sends every thread it has on each request:
 
 | Card status | Key state |
 |---|---|
-| Working, Connecting, Waiting (on its own subagents or background tasks) | Running |
-| Pending Approval, Awaiting Input, Plan Ready, Guest Request | Waiting |
+| Working, Goal, Setting up, Connecting, Reconnecting, Waiting (on its own subagents or background tasks) | Running |
+| Approval, Input, Needs you, Request | Waiting |
+| Limited (stopped by a usage limit) | Blocked, drawn like Failed |
 | Failed | Failed |
-| Completed, Done | Completed |
-| none | Idle |
+| Done | Completed |
+| none, or any other | Idle |
 
-A thread stopped by a usage limit shows as Failed, and an interrupted or cancelled thread takes
-whatever status its card shows, or Idle when it shows none.
+An interrupted or cancelled thread takes whatever status its card shows, or Idle when it shows none.
 
 `agentctrl sessions` still asks the server, so its list has every active thread on this PC with its
 provider, state, folders, and T3 thread id. `--slots` returns only the four keys, as the Stream Deck
@@ -92,14 +92,16 @@ seconds old), and the key's tan open-thread bar moves to it at once. The bridge 
    a thread; agentctrl's own part takes a few milliseconds.
 
 If no row matches, or two rows share the same title and project, the key shows an alert instead of
-guessing.
+guessing. A thread with the same title in another project does not count as a match. T3 can name a
+project after its repository, such as `owner/name`, when it groups several copies of it; the bridge
+knows both names.
 
 ## Window helper
 
 The bridge keeps one PowerShell UI Automation process (`scripts/windows/t3-ui-host.ps1`) running
 for as long as it runs, and starts it as soon as the bridge launches. Starting PowerShell costs about
 half a second, and finding elements in T3's window another few hundred milliseconds; the helper does
-both once and remembers the window, the composer's picker, and sidebar rows. Reads take a few
+both once and remembers the window, the composer's picker, and the sidebar. Reads take a few
 milliseconds, reading the sidebar cards a few dozen, and actions are limited by how fast T3 redraws.
 
 UI Automation does not expose the icons on a card, so the helper renders T3's window into an image
